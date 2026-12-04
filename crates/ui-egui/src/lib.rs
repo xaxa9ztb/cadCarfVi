@@ -140,6 +140,9 @@ pub struct UiState {
     /// Tools the user took out of the Tool Sets palette (command ids); each category's gear
     /// menu puts them back.
     pub hidden_tools: Vec<String>,
+    /// The Tool Sets categories in the order the user put them (English names; each category's
+    /// gear moves it). Categories it leaves out follow in their built-in order.
+    pub toolset_order: Vec<String>,
     pub properties_all: bool,
     /// Show an in-window menu bar (platforms without a native menu bar, or on request).
     pub in_window_menu: bool,
@@ -237,6 +240,7 @@ impl Default for UiState {
             toolset_tab: "Drafting".into(),
             collapsed_groups: Vec::new(),
             hidden_tools: Vec::new(),
+            toolset_order: Vec::new(),
             properties_all: true,
             in_window_menu: !cfg!(target_os = "macos"),
             start_tab: false,

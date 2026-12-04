@@ -104,7 +104,7 @@ impl Preference {
     }
 
     /// The language's own name from the registry, whatever the dialog currently shows for it.
-    fn native_name(self) -> &'static str {
+    pub fn native_name(self) -> &'static str {
         LANGUAGES.iter().find(|l| l.code.eq_ignore_ascii_case(self.code())).map_or_else(|| self.name(), |l| l.name)
     }
 
