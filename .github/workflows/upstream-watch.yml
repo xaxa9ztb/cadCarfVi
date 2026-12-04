@@ -1,0 +1,77 @@
+name: Upstream watch (CADCraft gốc)
+
+# Every Monday (and by hand: Actions > Upstream watch > Run workflow): compare with storytold/cadcraft
+# and keep one open issue, "Cập nhật từ CADCraft gốc", listing the upstream changes this edition has
+# not taken yet, so they can be picked one by one. Nothing is merged automatically.
+# How to take a change: docs/upstream-vi.md.
+
+on:
+  schedule:
+    - cron: "17 1 * * 1"   # 08:17 Monday, Vietnam time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/storytold/cadcraft.git
+          git fetch --no-tags upstream main
+
+      - name: Report
+        run: python3 .github/scripts/upstream_watch.py --upstream upstream/main > report.md
+
+      - name: Upstream releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo
+            echo "**Bản phát hành gần nhất của bản gốc:**"
+            echo
+            gh release list -R storytold/cadcraft -L 5 --json tagName,publishedAt,name \
+              -q '.[] | "- [\(.tagName)](https://github.com/storytold/cadcraft/releases/tag/\(.tagName)) — \(.publishedAt[:10]) — \(.name)"' || echo "- (không đọc được danh sách)"
+          } >> report.md
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Cập nhật từ CADCraft gốc"
+          gh label create upstream --color 0e8a16 --description "Thay đổi từ storytold/cadcraft" --force
+          num=$(gh issue list --label upstream --state open --json number -q '.[0].number')
+          if [ -n "$num" ]; then
+            # Keep the boxes already ticked: a line ticked before stays ticked.
+            gh issue view "$num" --json body -q .body > old.md
+            python3 - <<'EOF'
+          import re
+          old = open("old.md", encoding="utf-8").read()
+          ticked = set(re.findall(r"- \[x\] .*?`([0-9a-f]{8})`", old, re.I))
+          new = open("report.md", encoding="utf-8").read()
+          out = []
+          for line in new.splitlines():
+              m = re.search(r"`([0-9a-f]{8})`", line)
+              if line.startswith("- [ ]") and m and m.group(1) in ticked:
+                  line = "- [x]" + line[5:]
+              out.append(line)
+          open("report.md", "w", encoding="utf-8").write("\n".join(out) + "\n")
+          EOF
+            gh issue edit "$num" --body-file report.md
+            echo "Updated issue #$num"
+          else
+            gh issue create --title "$title" --label upstream --body-file report.md
+          fi
