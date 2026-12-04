@@ -384,12 +384,44 @@ fn handle_scroll_zoom(app: &mut CadApp, ui: &mut egui::Ui, nav: &Navigation<'_>,
         let about = nav.xf.to_world(at);
         let _ = app.session.zoom_about(factor, about);
     }
+    // Two fingers on a touch screen pan and zoom together, about the point between them. Only a
+    // gesture that began on the current tile moves its view.
+    if let Some(touch) = ui.input(egui::InputState::multi_touch) {
+        if nav.rect.contains(touch.start_pos) {
+            two_finger_view(app, nav, touch.center_pos, touch.translation_delta, touch.zoom_delta);
+        }
+        return;
+    }
     let pinch = ui.input(|i| crate::animation::zoom_delta(i, &opts, app.shows_animations()));
     if inside
         && (pinch - 1.0).abs() > 1e-4
         && let Some(at) = p.hover_pos
     {
         let _ = app.session.zoom_about(f64::from(pinch), nav.xf.to_world(at));
+    }
+}
+
+/// Two fingers moved by `moved` and spread by `zoom` (above 1: apart) about `center`: the drawing
+/// follows them, the point under `center` staying under the fingers.
+fn two_finger_view(app: &mut CadApp, nav: &Navigation<'_>, center: Pos2, moved: egui::Vec2, zoom: f32) {
+    let finite = moved.x.is_finite() && moved.y.is_finite();
+    if finite
+        && moved != egui::Vec2::ZERO
+        && let Ok(st) = app.session.state_mut()
+    {
+        let view = st.view();
+        st.set_view_quiet(cadcraft_engine::View { center: view.center - nav.xf.screen_delta_to_world(moved), height: view.height, twist: view.twist });
+    }
+    if zoom.is_finite() && zoom > 0.0 && (zoom - 1.0).abs() > 1e-4 {
+        // The pan above moved the view: measure the point under the fingers in the moved view.
+        let xf = match app.session.state() {
+            Ok(st) => {
+                let view = st.view();
+                Xf { rect: nav.xf.rect, center: view.center, scale: f64::from(nav.xf.rect.height()) / view.height.max(1e-12), twist: view.twist }
+            }
+            Err(_) => nav.xf,
+        };
+        let _ = app.session.zoom_about(f64::from(zoom), xf.to_world(center));
     }
 }
 

@@ -2310,3 +2310,10 @@ menu	Modify	Hiệu chỉnh
 	Word-wrap text?	Tự động xuống dòng?
 	{count} more types	thêm {count} loại
 	{n} in the working set	{n} trong tập làm việc
+	Touch Mode	Chế độ cảm ứng
+	Automatic	Tự động
+	Esc	Hủy
+	Touch mode follows the screen: on, a touch screen is in use	Chế độ cảm ứng theo màn hình: đang bật vì có màn hình cảm ứng
+	Touch mode follows the screen: off until a touch screen is used	Chế độ cảm ứng theo màn hình: tắt cho đến khi chạm vào màn hình
+	Touch mode is on	Đã bật chế độ cảm ứng
+	Touch mode is off	Đã tắt chế độ cảm ứng

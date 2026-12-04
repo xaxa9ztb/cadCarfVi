@@ -190,10 +190,32 @@ Ngoài ra có thể nhúng CADCraft vào hệ thống sẵn có (cổng dự án
 `<iframe src=".../?host=parent">` và các thông điệp `cadcraft:open/save/dirty`
 (`packaging/web/README.md`).
 
-### 5.4. Ứng dụng cài được (PWA) — tuỳ chọn
+### 5.4. Ứng dụng cài được (PWA) — đã làm
 
-Thêm `manifest.webmanifest` và service worker để "cài" bản web như ứng dụng, chạy offline sau lần tải
-đầu. Phù hợp cho máy cấu hình yếu hoặc không được cài phần mềm.
+`apps/cadcraft-web/pwa/` có `manifest.webmanifest`, biểu tượng và service worker `sw.js`
+(đăng ký trong `src/pwa.rs`, chỉ trên https hoặc localhost, không đăng ký khi nhúng trong trang
+khác). Trên iPad: Safari ▸ Chia sẻ ▸ Thêm vào MH chính. Sau lần mở đầu tiên có mạng, ứng dụng
+mở được khi offline.
+
+- Trang `index.html` lấy mạng trước (bản deploy mới hiện ở lần mở sau), mất mạng thì dùng bản đã lưu.
+- Tệp `.wasm`/`.js` có mã băm trong tên: lấy bộ nhớ đệm trước. Khi có trang mới, tệp của bản build cũ
+  bị xoá khỏi bộ nhớ đệm, chỉ giữ một bản (khoảng 49 MB).
+- Service worker chỉ lưu tệp của chính trang web. Nó không đụng tới bản vẽ, IndexedDB hay OPFS.
+- Đây là chỗ duy nhất có JavaScript viết tay (service worker bắt buộc là script), ngoại lệ có chủ ý
+  với quy tắc "chỉ Rust" của AGENTS.md.
+
+### 5.5. Chế độ cảm ứng (iPad, máy tính bảng)
+
+`crates/ui-egui/src/touch.rs`. Bật tự động khi trình duyệt báo con trỏ chính là ngón tay
+(`(pointer: coarse)`) hoặc khi có lần chạm đầu tiên. Đổi trong View ▸ Accessibility ▸ Touch Mode
+(Tự động / Bật / Tắt), lưu cùng tuỳ chọn.
+
+- Hai ngón: kéo để pan, chụm/mở để zoom, cùng lúc. Trong lúc hai ngón chạm, con trỏ đứng yên nên
+  không chọn nhầm đối tượng.
+- Chạm một lần là một cú nhấp. Kéo một ngón (quá 10 điểm ảnh) là kéo chuột trái, ví dụ khung chọn.
+- Nhấn giữ 0,5 giây là nhấp chuột phải giữ lâu: mở menu tắt, hoặc menu lệnh khi đang chạy lệnh.
+- Thanh nút nổi ở dưới bản vẽ: Enter, Hủy (Esc), Hoàn tác, Bắt điểm (OSNAP).
+- Giao diện phóng to 125% so với tỉ lệ trong Options.
 
 ## 6. Lộ trình đề xuất
 
