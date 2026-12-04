@@ -160,7 +160,8 @@ hoặc chạy workflow **Actions ▸ Windows build** trên GitHub.
 ## Chạy trên trình duyệt
 
 Bản WebAssembly (`apps/cadcraft-web`) dùng chung mã với bản desktop và chạy hoàn toàn trong trình
-duyệt; chỉ cần một host tệp tĩnh.
+duyệt; chỉ cần một host tệp tĩnh. Bản web mở và lưu được DWG ngay trong trình duyệt, tệp không gửi
+lên máy chủ nào.
 
 ```sh
 rustup target add wasm32-unknown-unknown
