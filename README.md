@@ -54,7 +54,7 @@
 | **Batch Publish / Export PDF có chọn layout** | Hộp thoại chọn Model và từng layout (theo thứ tự tab), có nút *Chọn tất cả / Bỏ chọn / Chỉ layout*. Chọn **gộp thành một file PDF nhiều trang** hoặc **mỗi layout một file PDF riêng** (`TÊN-layout.pdf`). |
 | **Trình quản lý Block** (`BLOCKMANAGER`, viết tắt `BMANAGER`) | Xem danh sách block kèm hình xem trước, số lần chèn, số đối tượng; sửa tên, mô tả, điểm gốc, đơn vị, cho phép explode, co giãn đều, annotative; sửa block (BEDIT), chèn, chọn mọi tham chiếu, xoá block (kèm hoặc không kèm tham chiếu), purge block không dùng, tạo block mới, ghi block ra file (WBLOCK). |
 | **Bản cài đặt Windows** | Mỗi phiên bản có cả **bản cài đặt `.msi`** và **bản portable `.zip`** (giải nén là chạy). |
-| **Cập nhật từ repo này** | Tính năng kiểm tra cập nhật chỉ lấy bản phát hành từ repo này, không ghi đè bằng bản gốc tiếng Anh. |
+| **Báo phiên bản mới** | Bản Windows tự kiểm tra khi khởi động (tắt được ở **Tùy chọn ▸ Tùy chọn người dùng**) và qua **Trợ giúp ▸ Kiểm tra cập nhật…**; có bản mới thì hiện hộp thoại *Update available* với nút cập nhật hoặc tải về. Chỉ lấy bản phát hành từ repo này, không ghi đè bằng bản gốc tiếng Anh. Bản web luôn là bản mới nhất. |
 
 Các lệnh mới dùng được cả từ dòng lệnh/JSON:
 
@@ -181,8 +181,19 @@ zoom e                          zoom toàn bộ bản vẽ
 Tự đóng gói bản Windows (MSI + ZIP portable, cần [WiX 5](https://wixtoolset.org/)):
 `pwsh packaging/windows/package.ps1 -Arch x64`. Trên GitHub, workflow
 [`windows-portable.yml`](.github/workflows/windows-portable.yml) làm việc này: chạy tay
-(**Actions ▸ Windows build ▸ Run workflow**) để lấy artifact, hoặc đẩy tag `v*` (ví dụ `v0.21.0-vi.2`)
-để tạo Release kèm hai tệp.
+(**Actions ▸ Windows build ▸ Run workflow**) để lấy artifact, hoặc phát hành một bản mới như sau.
+
+**Phát hành bản mới** (để các máy đã cài nhận được thông báo):
+
+1. Tăng `version` trong mục `[workspace.package]` của `Cargo.toml` lên một số **X.Y.Z thuần**, cao hơn
+   bản phát hành trước (ví dụ `0.21.0` → `0.21.1`), chạy `cargo update -w` rồi commit.
+2. Đẩy tag đúng số đó: `git tag v0.21.1 && git push origin v0.21.1` (hoặc tạo Release trên GitHub
+   với tag này). Workflow build rồi tạo Release kèm `.msi`, `.zip` và `SHA256SUMS.txt`.
+
+> [!IMPORTANT]
+> Không dùng hậu tố kiểu `v0.21.0-vi.2`: theo quy tắc semver, `0.21.0-vi.2` **nhỏ hơn** `0.21.0` nên các
+> bản đã cài không bao giờ được báo, và bộ cài MSI chỉ giữ phần `X.Y.Z`. Workflow sẽ dừng ngay nếu tag
+> không đúng `v<version trong Cargo.toml>`.
 
 ## Chạy trên trình duyệt (web)
 
