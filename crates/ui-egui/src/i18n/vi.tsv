@@ -2307,3 +2307,22 @@ menu	Modify	Hiệu chỉnh
 	Word-wrap text?	Tự động xuống dòng?
 	{count} more types	thêm {count} loại
 	{n} in the working set	{n} trong tập làm việc
+# Saving in the browser (apps/cadcraft-web/src/browser_files.rs)
+	Drawings and SHX fonts	Bản vẽ và phông SHX
+	{kind} file	Tệp {kind}
+	Open: the file could not be read ({why})	Mở: không đọc được tệp ({why})
+	Saved over {name} on this device.	Đã lưu đè lên {name} trên máy này.
+	{name} could not be written over ({why}); a copy was downloaded instead.	Không ghi đè được {name} ({why}); đã tải một bản sao về thay thế.
+	{name} was not saved: {why}; downloading it failed too ({d}).	Chưa lưu được {name}: {why}; tải về cũng thất bại ({d}).
+	the browser did not allow it	trình duyệt không cho phép
+	this browser keeps no files for the page (IndexedDB is off)	trình duyệt này không lưu tệp cho trang (IndexedDB đang tắt)
+	Open: {name} can't be opened again from this browser ({why}). Open it with File ▸ Open.	Mở: không mở lại được {name} từ trình duyệt này ({why}). Hãy mở bằng Tệp ▸ Mở.
+	the browser no longer keeps it	trình duyệt không còn giữ tệp này
+	the file is too large	tệp quá lớn
+	Autosave in this browser failed: {why}	Tự lưu trong trình duyệt thất bại: {why}
+	{title} could not be recovered.	Không khôi phục được {title}.
+	Drawing Recovery	Khôi phục bản vẽ
+	These drawings had unsaved changes when the page was last closed. This browser kept a copy of each:	Các bản vẽ này còn thay đổi chưa lưu khi trang bị đóng lần trước. Trình duyệt đã giữ một bản sao của từng bản vẽ:
+	Opened drawings have no file name: save them to keep them.	Bản vẽ mở ra chưa có tên tệp: hãy lưu lại để giữ chúng.
+	Later	Để sau
+	Keep the copies and ask again next time	Giữ các bản sao và hỏi lại lần sau

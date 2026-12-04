@@ -13,12 +13,16 @@
 #[cfg(target_arch = "wasm32")]
 mod api;
 #[cfg(target_arch = "wasm32")]
+mod browser_files;
+#[cfg(target_arch = "wasm32")]
 pub mod download;
 #[cfg(target_arch = "wasm32")]
 mod file_providers;
 #[cfg(target_arch = "wasm32")]
 mod host;
 
+#[cfg(any(target_arch = "wasm32", test))]
+mod keep;
 #[cfg(any(target_arch = "wasm32", test))]
 mod panel_layout;
 
@@ -35,8 +39,16 @@ mod web {
     /// host page (`?host=parent`, or `data-host="page"` on the canvas), the browser's
     /// `prefers-reduced-motion` (it stays
     /// live, so View ▸ Accessibility ▸ Animation Effects ▸ Use System Setting follows a change),
-    /// and the document title last written to the page.
-    struct Shell(CadApp, crate::upload::Inbox, Option<crate::host::Bridge>, Option<web_sys::MediaQueryList>, Option<String>);
+    /// the document title last written to the page, and what the browser keeps of the drawings
+    /// (autosave, recovery, the leave-the-page prompt) when no host page stores them.
+    struct Shell(
+        CadApp,
+        crate::upload::Inbox,
+        Option<crate::host::Bridge>,
+        Option<web_sys::MediaQueryList>,
+        Option<String>,
+        Option<crate::browser_files::BrowserFiles>,
+    );
 
     impl eframe::App for Shell {
         /// Runs one frame: takes in files dropped on or picked for the page, drains the background
@@ -49,6 +61,9 @@ mod web {
             self.1.drain(&mut self.0);
             self.0.system_animations = self.3.as_ref().map(|reduced| !reduced.matches());
             self.0.logic(ctx);
+            if let Some(files) = &mut self.5 {
+                files.tick(&mut self.0, ctx);
+            }
             crate::file_providers::publish(&self.0.file_providers);
             let drawing = self.0.session.state().ok();
             crate::push_title(&mut self.4, drawing.map(|d| d.title.as_str()), drawing.is_some_and(|d| d.is_dirty()), set_page_title);
@@ -85,6 +100,9 @@ mod web {
                 self.1.take_dropped(ui.ctx());
             }
             self.0.ui(ui);
+            if let Some(files) = &mut self.5 {
+                files.show(ui.ctx());
+            }
             crate::file_providers::publish(&self.0.file_providers);
         }
     }
@@ -164,7 +182,8 @@ mod web {
                 bridge.install();
                 cadcraft_engine::cmd::file::set_deliver(crate::host::deliver);
             }
-            None => cadcraft_engine::cmd::file::set_deliver(crate::download::download),
+            // Over the file the browser's dialogs gave access to, else a download.
+            None => cadcraft_engine::cmd::file::set_deliver(crate::browser_files::deliver),
         }
         let app_bridge = bridge.clone();
         wasm_bindgen_futures::spawn_local(async move {
@@ -233,8 +252,16 @@ mod web {
                             bridge.listen(inbox.clone());
                             bridge.post_ready();
                         });
+                        // Without a host page, the browser keeps the drawings: the browser's own
+                        // open and save dialogs where it has them, Open Recent, autosave.
+                        let files = host.is_none().then(|| {
+                            inbox.keep_opened();
+                            app.services.start_pick = crate::browser_files::start_pick(inbox.clone());
+                            app.services.reopen = Some(crate::browser_files::reopen(inbox.clone()));
+                            crate::browser_files::BrowserFiles::install(&cc.egui_ctx)
+                        });
                         let reduced_motion = web_sys::window().and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok().flatten());
-                        Ok(Box::new(Shell(app, inbox, host, reduced_motion, None)))
+                        Ok(Box::new(Shell(app, inbox, host, reduced_motion, None, files)))
                     }),
                 )
                 .await;

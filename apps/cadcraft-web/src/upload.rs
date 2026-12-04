@@ -18,10 +18,10 @@ use web_sys::js_sys;
 /// The hidden file input (one at a time; a cancelled pick leaves it until the next one).
 const INPUT_ID: &str = "cadcraft_open_input";
 /// What the picker offers: the formats OPEN reads, and the SHX fonts drawings name.
-const ACCEPT: &str = ".dxf,.dwg,.pdf,.shx";
+pub const ACCEPT: &str = ".dxf,.dwg,.pdf,.shx";
 
 /// Most files taken from one pick.
-const MAX_PICKED: u32 = 64;
+pub const MAX_PICKED: u32 = 64;
 /// Most bytes being read at once, all files together: a large pick must not exhaust the page's
 /// memory (each file is copied once more into the app).
 const MAX_READING_BYTES: u64 = 512 << 20;
@@ -35,12 +35,20 @@ pub struct Inbox {
     files: Rc<Cell<Vec<Upload>>>,
     /// Bytes of the files being read now.
     reading: Rc<Cell<u64>>,
+    /// Opened drawing files keep their name for Save and Open Recent, and the browser keeps
+    /// them to open again (`browser_files.rs`); off while a host page stores the files.
+    keep: Rc<Cell<bool>>,
     ctx: egui::Context,
 }
 
 impl Inbox {
     pub fn new(ctx: &egui::Context) -> Self {
-        Inbox { files: Rc::default(), reading: Rc::default(), ctx: ctx.clone() }
+        Inbox { files: Rc::default(), reading: Rc::default(), keep: Rc::default(), ctx: ctx.clone() }
+    }
+
+    /// Keep what opens from here in the browser (`browser_files.rs`).
+    pub fn keep_opened(&self) {
+        self.keep.set(true);
     }
 
     /// Show the browser's file picker and return at once. A chosen file arrives through
@@ -102,7 +110,7 @@ impl Inbox {
 
     /// Read `file` in the background; it arrives through [`Self::drain`]. A file too large to
     /// open is refused before it is read.
-    fn read(&self, file: web_sys::File) {
+    pub fn read(&self, file: web_sys::File) {
         let name = file.name();
         // `File.size` is a whole number of bytes; anything else counts as too large.
         let size = file.size();
@@ -163,7 +171,13 @@ impl Inbox {
         }
         for upload in files {
             match upload {
-                Ok((name, bytes)) => app.open_bytes(&name, &bytes),
+                Ok((name, bytes)) => {
+                    let before: Vec<u64> = app.session.docs.iter().map(|d| d.uid).collect();
+                    app.open_bytes(&name, &bytes);
+                    if self.keep.get() {
+                        crate::browser_files::opened(app, &before, &name, &bytes);
+                    }
+                }
                 Err(e) => app.open_failed(e),
             }
         }

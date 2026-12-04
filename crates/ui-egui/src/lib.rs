@@ -278,6 +278,11 @@ pub struct Services {
     /// The host has no file system to read a path from (the browser): a dropped file's contents
     /// are what it loads, and APPLOAD says so instead of asking for a name it cannot read.
     pub no_file_system: bool,
+    /// Where there is no file system (the browser): open again the drawing File ▸ Open Recent or
+    /// the Start page names, from what the host kept of it (the file's handle, or a copy). True
+    /// when the host took it: the drawing arrives later through [`CadApp::open_bytes`], or the
+    /// host reports why it could not.
+    pub reopen: Option<Box<dyn Fn(&str) -> bool>>,
     /// Pick a `.pgp` alias file, starting in the folder given (the last import's).
     pub pick_pgp: Option<Box<dyn Fn(Option<&str>) -> Option<String>>>,
     /// Show a folder in the system's file manager, creating it first if needed. `None` where
@@ -949,6 +954,11 @@ impl CadApp {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            if let (Some(reopen), Some(name)) = (&self.services.reopen, path.to_str())
+                && reopen(name)
+            {
+                return;
+            }
             let r = match path.to_str() {
                 Some(text) => self.run("open", json!({ "path": text })),
                 None => Err(format!("open: {}: the path is not valid Unicode", path.display())),
@@ -1082,7 +1092,7 @@ impl CadApp {
     }
 
     /// Put `path` first in File ▸ Open Recent and on the Start page.
-    fn remember_recent(&mut self, path: String) {
+    pub fn remember_recent(&mut self, path: String) {
         let recent = &mut self.ui.recent_files;
         recent.retain(|p| *p != path);
         recent.insert(0, path);
