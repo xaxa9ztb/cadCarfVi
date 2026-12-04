@@ -1257,6 +1257,8 @@ menu	Modify	Hiệu chỉnh
 	Move Down	Chuyển xuống dưới
 	Reset Tool Sets	Đặt lại bộ công cụ
 	Switch the interface to {name}	Chuyển giao diện sang {name}
+	Add a command	Thêm lệnh vào nhóm
+	Search commands	Tìm lệnh
 	Time-sensitive right-click: a quick click is Enter, holding opens the menu	Nhấp phải theo thời gian: nhấp nhanh là Enter, giữ lâu để mở menu
 	Turned off, a right-click while a command runs always opens the shortcut menu.	Khi tắt, nhấp phải trong lúc lệnh đang chạy luôn mở menu ngữ cảnh.
 	Zoom sensitivity	Độ nhạy thu phóng

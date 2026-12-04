@@ -16,6 +16,10 @@ pub fn save(ui: &UiState) -> Result<String, String> {
         "showToolsets": ui.show_toolsets,
         "showPalettes": ui.show_palettes,
         "showRibbon": ui.show_ribbon,
+        "toolsetOrder": ui.toolset_order,
+        "hiddenTools": ui.hidden_tools,
+        "collapsedGroups": ui.collapsed_groups,
+        "addedTools": ui.added_tools,
     })
     .to_string();
     if saved.len() > MAX_BYTES {
@@ -38,8 +42,22 @@ pub fn restore(ui: &mut UiState, saved: &str) -> Result<(), String> {
     docking::validate(&workspace)?;
     let tools = value.get("showToolsets").and_then(Value::as_bool).ok_or("invalid Tool Sets visibility")?;
     let palettes = value.get("showPalettes").and_then(Value::as_bool).ok_or("invalid palette visibility")?;
+    let names = |key: &str| -> Result<Option<Vec<String>>, String> {
+        value.get(key).map(|v| serde_json::from_value(v.clone()).map_err(|error| format!("invalid {key}: {error}"))).transpose()
+    };
+    let (order, hidden, collapsed) = (names("toolsetOrder")?, names("hiddenTools")?, names("collapsedGroups")?);
+    let added: Option<Vec<cadcraft_ui_egui::palettes::AddedTool>> =
+        value.get("addedTools").map(|v| serde_json::from_value(v.clone()).map_err(|error| format!("invalid addedTools: {error}"))).transpose()?;
     ui.docking = workspace;
-    ui.show_toolsets = tools;
+    // A record saved before the Tool Sets were customizable (and carried Export to PDF) keeps the
+    // Tool Sets shown once, so a returning visitor sees them too; later records keep the choice.
+    if order.is_some() {
+        ui.show_toolsets = tools;
+    }
+    ui.toolset_order = order.unwrap_or_default();
+    ui.hidden_tools = hidden.unwrap_or_default();
+    ui.collapsed_groups = collapsed.unwrap_or_default();
+    ui.added_tools = added.unwrap_or_default();
     ui.show_palettes = palettes;
     // Records saved before the ribbon existed keep the default.
     if let Some(ribbon) = value.get("showRibbon").and_then(Value::as_bool) {
@@ -74,6 +92,36 @@ mod tests {
     }
 
     #[test]
+    fn tool_sets_customization_survives_storage() {
+        let mut source = UiState::default();
+        source.toolset_order = vec!["Draw".into(), "Export".into()];
+        source.hidden_tools = vec!["plot".into()];
+        source.collapsed_groups = vec!["Hatch".into()];
+        source.added_tools = vec![cadcraft_ui_egui::palettes::AddedTool { group: "Draw".into(), command: "dist".into() }];
+        source.show_toolsets = false;
+        let mut destination = UiState::default();
+        restore(&mut destination, &save(&source).unwrap()).unwrap();
+        assert_eq!(destination.toolset_order, source.toolset_order);
+        assert_eq!(destination.hidden_tools, source.hidden_tools);
+        assert_eq!(destination.collapsed_groups, source.collapsed_groups);
+        assert_eq!(destination.added_tools, source.added_tools);
+        assert!(!destination.show_toolsets, "a record that knows the customization keeps the Tool Sets hidden when they were");
+    }
+
+    #[test]
+    fn a_record_from_before_the_customization_shows_the_tool_sets() {
+        let mut hidden = UiState::default();
+        hidden.show_toolsets = false;
+        let mut record: Value = serde_json::from_str(&save(&hidden).unwrap()).unwrap();
+        for key in ["toolsetOrder", "hiddenTools", "collapsedGroups", "addedTools"] {
+            record.as_object_mut().unwrap().remove(key);
+        }
+        let mut ui = UiState::default();
+        restore(&mut ui, &record.to_string()).unwrap();
+        assert!(ui.show_toolsets, "an older record leaves the Tool Sets shown, so Export to PDF is in sight");
+    }
+
+    #[test]
     fn malformed_or_unsupported_storage_is_rejected_atomically() {
         let mut ui = UiState::default();
         let before = serde_json::to_value(&ui).unwrap();
@@ -84,6 +132,8 @@ mod tests {
             ("docking", json!({})),
             ("showToolsets", json!("false")),
             ("showPalettes", Value::Null),
+            ("toolsetOrder", json!("Draw")),
+            ("addedTools", json!([{"group": 1}])),
         ] {
             let mut invalid = valid.clone();
             invalid[field] = bad;

@@ -185,11 +185,12 @@ mod web {
                         let session = if app_bridge.is_some() { Session::empty() } else { Session::new() };
                         let control = crate::api::install(cc.egui_ctx.clone());
                         let mut app = CadApp::new(session, services()).with_control(control);
-                        // The first visit: Vietnamese, with the ribbon instead of the Tool Sets. The
-                        // saved preferences and panel layout below replace these on later visits.
+                        // The first visit: Vietnamese, with the ribbon and the Tool Sets (Export to PDF
+                        // heads them). The saved preferences and panel layout below replace these on
+                        // later visits.
                         app.ui.interface_language = cadcraft_ui_egui::i18n::Preference::Vietnamese;
                         app.ui.show_ribbon = true;
-                        app.ui.show_toolsets = false;
+                        app.ui.show_toolsets = true;
                         // The provider capability is independent of the parent and same-document host modes.
                         // Avoid two hosts competing for the same Save command.
                         if app_bridge.is_none() {

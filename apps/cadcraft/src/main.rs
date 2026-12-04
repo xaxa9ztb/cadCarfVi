@@ -735,12 +735,13 @@ fn main() -> eframe::Result {
             }
             match restored {
                 Some(ui) => app.ui = ui,
-                // The first start (no saved workspace): Vietnamese, with the ribbon instead of the
-                // Tool Sets. Both can be changed in View and Window and are kept from then on.
+                // The first start (no saved workspace): Vietnamese, with the ribbon and the Tool
+                // Sets (Export to PDF heads them). Both can be changed in View and Window and are
+                // kept from then on.
                 None => {
                     app.ui.interface_language = cadcraft_ui_egui::i18n::Preference::Vietnamese;
                     app.ui.show_ribbon = true;
-                    app.ui.show_toolsets = false;
+                    app.ui.show_toolsets = true;
                 }
             }
             app.set_system_cursor_default(vars.system_cursor == Switch::On);

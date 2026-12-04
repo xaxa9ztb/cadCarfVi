@@ -143,6 +143,8 @@ pub struct UiState {
     /// The Tool Sets categories in the order the user put them (English names; each category's
     /// gear moves it). Categories it leaves out follow in their built-in order.
     pub toolset_order: Vec<String>,
+    /// Commands the user added to Tool Sets categories from the command list.
+    pub added_tools: Vec<palettes::AddedTool>,
     pub properties_all: bool,
     /// Show an in-window menu bar (platforms without a native menu bar, or on request).
     pub in_window_menu: bool,
@@ -241,6 +243,7 @@ impl Default for UiState {
             collapsed_groups: Vec::new(),
             hidden_tools: Vec::new(),
             toolset_order: Vec::new(),
+            added_tools: Vec::new(),
             properties_all: true,
             in_window_menu: !cfg!(target_os = "macos"),
             start_tab: false,
