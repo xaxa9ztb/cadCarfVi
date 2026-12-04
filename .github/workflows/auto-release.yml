@@ -1,0 +1,94 @@
+name: Auto release (tag on version bump)
+
+# When a push to main changes the [workspace.package] version in Cargo.toml to a new plain X.Y.Z,
+# this pushes the tag v<that version> on that commit. The tag starts the release workflows:
+#   windows-portable.yml  builds the Windows ZIP + MSI and makes (or adds to) the GitHub Release,
+#   web-pages.yml         publishes the web build,
+#   changelog.yml         writes the Vietnamese release notes and CHANGELOG.md.
+# So a release is just: merge a PR that bumps the version (and ran `cargo update -w`).
+# This job makes only the tag, not the Release: the two workflows above already make it, and a
+# third creator would race them.
+#
+# Needs the secret RELEASE_TOKEN: a fine-grained personal access token for this repository only,
+# with "Contents: Read and write". A tag pushed with the default GITHUB_TOKEN would not start other
+# workflows (GitHub's rule against workflow loops), so the release would never be built.
+# Run it by hand (Actions > Auto release > Run workflow) to tag the current main version if its tag
+# is missing, for example after adding the secret late.
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide whether to release
+        id: decide
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          read_version() { sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' | head -n1; }
+          version=$(read_version < Cargo.toml)
+          if [ -z "$version" ]; then
+            echo "::error::could not read [workspace.package] version from Cargo.toml"; exit 1
+          fi
+          if [ "$EVENT" = "push" ]; then
+            previous=""
+            if [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -qE '^0+$'; then
+              git fetch --quiet --depth=1 origin "$BEFORE" || true
+              previous=$(git show "$BEFORE:Cargo.toml" 2>/dev/null | read_version || true)
+            fi
+            if [ "$previous" = "$version" ]; then
+              echo "Version stays $version: nothing to release."; echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "Version changed: ${previous:-?} -> $version"
+          fi
+          if ! echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::notice::version $version is not a plain X.Y.Z; installed copies would not be offered it, so no release is made."
+            echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          tag="v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "Tag $tag already exists: nothing to do."; echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "Will tag $tag on $GITHUB_SHA."
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push the tag
+        if: steps.decide.outputs.release == 'true'
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TAG: ${{ steps.decide.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::secret RELEASE_TOKEN is missing. Add a fine-grained personal access token for this repository with 'Contents: Read and write' under Settings > Secrets and variables > Actions, named RELEASE_TOKEN, then run this workflow by hand (Actions > Auto release > Run workflow)."
+            exit 1
+          fi
+          # checkout stored the GITHUB_TOKEN as an auth header, which would win over the URL token.
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git tag "$TAG" "$GITHUB_SHA"
+          git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" "refs/tags/$TAG"
+          {
+            echo "Pushed tag **$TAG** on \`$GITHUB_SHA\`."
+            echo "The Windows build, the web build and the changelog now run on it: https://github.com/${REPO}/actions"
+          } >> "$GITHUB_STEP_SUMMARY"
