@@ -45,9 +45,11 @@ fn extra_forbidden_roots(env: &impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf
     let mut roots = Vec::new();
     #[cfg(target_os = "windows")]
     {
-        // The MSI's per-machine install folder (`cadcraft.wxs`).
+        // The MSI's per-machine install folder (`cadcraft.wxs`), and the folder earlier versions used,
+        // which an update keeps.
         for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
             if let Some(base) = non_empty_abs(env, key) {
+                roots.push(base.join("CADVie"));
                 roots.push(base.join("ArtCraft").join("CADCraft"));
             }
         }
@@ -140,7 +142,10 @@ mod tests {
         assert_eq!(s.folder_only_entries, FOLDER_ONLY_ENTRIES);
 
         #[cfg(target_os = "windows")]
-        assert!(s.extra_forbidden_roots.contains(&PathBuf::from(r"C:\Program Files\ArtCraft\CADCraft")));
+        {
+            assert!(s.extra_forbidden_roots.contains(&PathBuf::from(r"C:\Program Files\CADVie")));
+            assert!(s.extra_forbidden_roots.contains(&PathBuf::from(r"C:\Program Files\ArtCraft\CADCraft")));
+        }
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             assert!(s.extra_forbidden_roots.contains(&PathBuf::from("/usr/bin/cadcraft")));

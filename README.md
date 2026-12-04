@@ -72,7 +72,7 @@ Tải bản mới nhất ở trang **[Releases](https://github.com/xaxa9ztb/cadC
 
 | Bản | Tệp | Ghi chú |
 |---|---|---|
-| Windows x64, bản cài | `cadcraft-<ver>-windows-x64.msi` | Thêm vào menu Start, có tuỳ chọn tạo lối tắt Desktop |
+| Windows x64, bản cài | `cadcraft-<ver>-windows-x64.msi` | Cài vào `%LOCALAPPDATA%\Programs\CADVie` (hoặc `Program Files\CADVie` khi cài cho mọi người dùng), thêm vào menu Start, có tuỳ chọn tạo lối tắt Desktop. Bản đã cài từ trước giữ nguyên thư mục cũ khi cập nhật. |
 | Windows x64, portable | `cadcraft-<ver>-windows-x64-portable.zip` | Giải nén rồi chạy `cadcraft.exe`, không cần cài |
 
 > [!WARNING]
