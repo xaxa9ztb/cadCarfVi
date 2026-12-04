@@ -151,7 +151,7 @@ fn open_dialog(inbox: Inbox) {
         set(&options, "id", &PICKER_ID.into());
         set(&options, "multiple", &true.into());
         let extensions: Vec<&str> = crate::upload::ACCEPT.split(',').collect();
-        set(&options, "types", &file_types(tl!("Drawings and SHX fonts"), "application/octet-stream", &extensions));
+        set(&options, "types", &file_types(tl!("Drawings and fonts"), "application/octet-stream", &extensions));
         let handles = match call(&window, "showOpenFilePicker", &[options.into()]).await {
             Ok(handles) => Array::from(&handles),
             Err(e) if is_abort(&e) => return,

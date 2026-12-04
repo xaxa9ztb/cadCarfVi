@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Written from the meaning of CADCraft English strings; no proprietary translations copied.
 # AutoCAD command names, command-line keywords and system variables stay in English.
+# Terminology: follow docs/vi-glossary.md.
 # UTF-8: context<TAB>English source<TAB>Vietnamese translation.
 # @plural = one form for every integer count (Vietnamese doesn't inflect a noun for number).
 	Apply	Áp dụng
@@ -51,7 +52,7 @@
 	> Greater than	> Lớn hơn
 	A variable name starts with a letter and has only letters, digits and _	Tên biến bắt đầu bằng một chữ cái và chỉ gồm chữ cái, chữ số và _
 	About	Giới thiệu
-	About CADCraft	Giới thiệu CADCraft
+	About CADVie	Giới thiệu CADVie
 	Absolute	Tuyệt đối
 	Add Leader	Thêm đường dẫn ghi chú
 	Additional angles	Các góc bổ sung
@@ -73,7 +74,7 @@
 	Arc	Cung tròn
 	Arc Length	Chiều dài cung
 	Area	Diện tích
-	Arrange Panel	Sắp xếp bảng
+	Arrange Panel	Sắp xếp bảng điều khiển
 	Array	Mảng
 	Attach	Đính kèm
 	Attribute	Attribute
@@ -86,7 +87,7 @@
 	Axis, End	Trục, Điểm cuối
 	Base	Gốc
 	Baseline	Đường cơ sở
-	Batch Publish	In/xuất hàng loạt
+	Batch Publish	Xuất bản hàng loạt
 	Binary assets added	Đã thêm tài nguyên nhị phân
 	Binary assets removed	Đã xóa tài nguyên nhị phân
 	Bind...	Gắn kết...
@@ -113,7 +114,7 @@
 	ByBlock	ByBlock
 	ByColor	ByColor
 	ByLayer	ByLayer
-	CADCraft Help	Trợ giúp CADCraft
+	CADVie Help	Trợ giúp CADVie
 	Cancel	Hủy
 	Cartesian (x, y)	Đề-các (x, y)
 	Center	Tâm
@@ -256,8 +257,8 @@
 	Drawings (DWG, DXF)	Bản vẽ (DWG, DXF)
 	Dynamic	Động
 	Dynamic Dimensions	Kích thước động
-	Dynamic Input	Dynamic input
-	Dynamic Input (F12)	Dynamic input (F12)
+	Dynamic Input	Nhập động
+	Dynamic Input (F12)	Nhập động (F12)
 	E	E
 	Edit	Sửa
 	Edit Attributes...	Sửa attribute...
@@ -266,7 +267,7 @@
 	Elevation	Cao độ
 	Ellipse	Elip
 	Elliptical Arc	Cung elip
-	Enable Dynamic Input (F12)	Bật dynamic input (F12)
+	Enable Dynamic Input (F12)	Bật nhập động (F12)
 	End Object Isolation	Kết thúc cô lập đối tượng
 	End Width	Bề rộng cuối
 	End X	Điểm cuối X
@@ -354,7 +355,7 @@
 	Freeze/Thaw in all viewports	Đóng băng/Bỏ đóng băng trong tất cả khung nhìn
 	Freeze/Thaw in the current viewport	Đóng băng/Bỏ đóng băng trong khung nhìn hiện hành
 	From	Từ
-	From Template...	Từ mẫu...
+	From Template...	Từ mẫu bản vẽ...
 	General	Chung
 	Geometric Center	Tâm hình học
 	Geometric Constraint	Ràng buộc hình học
@@ -366,26 +367,26 @@
 	Global	Toàn cục
 	Global width	Bề rộng toàn cục
 	Grab bag	Tổng hợp
-	Gradient	Gradient
-	Gradient...	Gradient...
+	Gradient	Tô chuyển màu
+	Gradient...	Tô chuyển màu...
 	Green	Xanh lục
 	Grid (F7)	Lưới (F7)
 	Grid Display	Hiển thị lưới
 	Grid On (F7)	Bật lưới (F7)
 	Grid snap	Snap lưới
 	Grid spacing	Khoảng cách lưới
-	Grip Edit	Chỉnh sửa grip
+	Grip Edit	Sửa grip
 	Grip Mirror	Grip đối xứng
 	Grip Option	Tùy chọn grip
 	Grip Rotate	Grip xoay
 	Grip Scale	Grip tỉ lệ
 	Grip Stretch	Grip kéo giãn
 	Group	Nhóm
-	Group Edit	Chỉnh sửa nhóm
+	Group Edit	Sửa nhóm
 	Group Options	Tùy chọn nhóm
 	Group Selection	Chọn nhóm
 	Hatch	Hatch
-	Hatch Edit	Chỉnh sửa hatch
+	Hatch Edit	Sửa hatch
 	Hatch Patterns	Mẫu hatch
 	Hatch...	Hatch...
 	Height	Chiều cao
@@ -397,7 +398,7 @@
 	Hide All Dynamic Dimensions	Ẩn tất cả kích thước động
 	Hide Layer List	Ẩn danh sách layer
 	Hide Objects	Ẩn đối tượng
-	Hide Palettes	Ẩn các bảng
+	Hide Palettes	Ẩn các bảng công cụ
 	History	Lịch sử
 	Home	Trang chủ
 	Horizontal	Ngang
@@ -451,16 +452,16 @@
 	Layer Merge	Gộp layer
 	Layer Off	Tắt layer
 	Layer Properties	Thuộc tính layer
-	Layer Properties Manager	Quản lý layer
-	Layer Properties Manager — current viewport	Quản lý layer — khung nhìn hiện hành
+	Layer Properties Manager	Trình quản lý layer
+	Layer Properties Manager — current viewport	Trình quản lý layer — khung nhìn hiện hành
 	Layer State	Trạng thái layer
 	Layer States Manager...	Trình quản lý trạng thái layer...
 	Layer Tools	Công cụ layer
 	Layer contains objects (double-click to make current)	Layer có chứa đối tượng (nhấp đúp để đặt làm hiện hành)
 	Layer is empty (double-click to make current)	Layer trống (nhấp đúp để đặt làm hiện hành)
 	Layers	Layer
-	Layers Palette	Bảng layer
-	Hide Palette	Ẩn bảng
+	Layers Palette	Bảng công cụ layer
+	Hide Palette	Ẩn bảng công cụ
 	Layers displayed: {shown} of {total}.   Current layer: {layer}	Đang hiển thị {shown} trên {total} layer.   Layer hiện hành: {layer}
 	Layout	Layout
 	Layout list	Danh sách layout
@@ -552,7 +553,7 @@
 	New Layout	Layout mới
 	New VP Freeze	Đóng băng VP mới
 	New Viewports...	Khung nhìn mới...
-	New from Template...	Tạo từ bản mẫu...
+	New from Template...	Tạo từ mẫu bản vẽ...
 	New layout	Layout mới
 	New state name	Tên trạng thái mới
 	Next Change	Thay đổi tiếp theo
@@ -587,8 +588,9 @@
 	Only in {name}: {n}	Chỉ có trong {name}: {n}
 	Oops	Khôi phục đối tượng đã xóa
 	Open (⌘O)	Mở (⌘O)
-	Open Sample Drawing	Mở bản vẽ mẫu
-	Open sample drawing	Mở bản vẽ mẫu
+	Open Sample Drawing	Mở bản vẽ ví dụ
+	Load Fonts...	Nạp phông chữ...
+	Open sample drawing	Mở bản vẽ ví dụ
 	Open Xref	Mở xref
 	Open...	Mở...
 	Operator:	Toán tử:
@@ -607,11 +609,11 @@
 	PRs	PR
 	Page Setup Manager	Trình quản lý thiết lập trang
 	Page Setup Manager...	Trình quản lý thiết lập trang...
-	Pan	Pan
-	Pan Down	Pan xuống
-	Pan Left	Pan sang trái
-	Pan Right	Pan sang phải
-	Pan Up	Pan lên
+	Pan	Kéo nhìn
+	Pan Down	Kéo nhìn xuống
+	Pan Left	Kéo nhìn sang trái
+	Pan Right	Kéo nhìn sang phải
+	Pan Up	Kéo nhìn lên
 	Paper Space	Không gian giấy
 	Parallel	Song song
 	Parameters Manager	Trình quản lý tham số
@@ -621,7 +623,7 @@
 	Paste as Block	Dán thành block
 	Paste to Command Line	Dán vào dòng lệnh
 	Paste to Original Coordinates	Dán theo tọa độ gốc
-	Path Array	Mảng theo đường dẫn
+	Path Array	Mảng theo đường
 	Pattern	Mẫu
 	Perpendicular	Vuông góc
 	Plot	In
@@ -630,7 +632,7 @@
 	Plot Window	Cửa sổ in
 	Plot style	Kiểu in
 	Plot style attached to	Kiểu in được gắn vào
-	Plot style table	Bảng nét in
+	Plot style table	Bảng kiểu in
 	Plot Style...	Kiểu in...
 	Plot Style Manager	Trình quản lý kiểu in
 	Plot Style Manager...	Trình quản lý kiểu in...
@@ -646,7 +648,7 @@
 	Text Objects Only	Chỉ đối tượng chữ
 	Use for this layout	Dùng cho layout này
 	Display plot styles	Hiển thị kiểu in
-	No plot style tables.	Không có bảng nét in nào.
+	No plot style tables.	Không có bảng kiểu in nào.
 	A built-in table: editing it keeps an edited copy in the drawing.	Bảng dựng sẵn: khi chỉnh sửa, một bản sao đã sửa sẽ được giữ trong bản vẽ.
 	Keep an editable copy of this table in the drawing	Giữ một bản sao có thể chỉnh sửa của bảng này trong bản vẽ
 	Layout {name}: {table}	Layout {name}: {table}
@@ -657,7 +659,7 @@
 	Remove	Gỡ bỏ
 	Add	Thêm
 	Open a drawing first.	Hãy mở một bản vẽ trước.
-	Plot table type	Loại bảng nét in
+	Plot table type	Loại bảng kiểu in
 	Color-dependent	Phụ thuộc màu
 	Named	Theo tên
 	Plus/minus	Cộng/trừ
@@ -665,9 +667,9 @@
 	Point Filters	Bộ lọc điểm
 	Point Style...	Kiểu điểm...
 	Polar Array	Mảng tròn
-	Polar Tracking	Dò theo góc
-	Polar Tracking (F10)	Dò theo góc (F10)
-	Polar Tracking On (F10)	Bật dò theo góc (F10)
+	Polar Tracking	Dò theo góc cực
+	Polar Tracking (F10)	Dò theo góc cực (F10)
+	Polar Tracking On (F10)	Bật dò theo góc cực (F10)
 	Polar angle measurement	Đo góc cực
 	Polar distance	Khoảng cách cực
 	Polar: {distance} < {angle}°	Cực: {distance} < {angle}°
@@ -676,7 +678,7 @@
 	Polygonal	Đa giác
 	Polygonal Viewport	Khung nhìn đa giác
 	Polyline	Polyline
-	Polyline Edit	Chỉnh sửa polyline
+	Polyline Edit	Sửa polyline
 	Position X	Vị trí X
 	Position Y	Vị trí Y
 	Position Z	Vị trí Z
@@ -702,7 +704,7 @@
 	Quick Select...	Chọn nhanh...
 	QuickCalc	QuickCalc
 	QuickCalc Pick	Chọn QuickCalc
-	Quit CADCraft	Thoát CADCraft
+	Quit CADVie	Thoát CADVie
 	Radius	Bán kính
 	Raster Image	Ảnh raster
 	Ray	Tia
@@ -741,7 +743,7 @@
 	Repeat {command}	Lặp lại {command}
 	Replace Block...	Thay thế block...
 	Requires a point (x,y, @dx,dy or @d<a).	Yêu cầu một điểm (x,y, @dx,dy hoặc @d<a).
-	Reset Palettes	Đặt lại các bảng
+	Reset Palettes	Đặt lại các bảng công cụ
 	Restore	Khôi phục
 	Restore Layer State	Khôi phục trạng thái layer
 	Reverse	Đảo ngược
@@ -884,7 +886,7 @@
 	Specify axis endpoint of ellipse	Chỉ định điểm cuối trục của elip
 	Specify base diameter	Chỉ định đường kính đáy
 	Specify base point	Chỉ định điểm gốc
-	Specify base point or displacement (drag with the middle mouse button for realtime pan)	Chỉ định điểm gốc hoặc độ dời (kéo bằng nút giữa chuột để pan theo thời gian thực)
+	Specify base point or displacement (drag with the middle mouse button for realtime pan)	Chỉ định điểm gốc hoặc độ dời (kéo bằng nút giữa chuột để kéo nhìn theo thời gian thực)
 	Specify base radius	Chỉ định bán kính đáy
 	Specify center of donut	Chỉ định tâm vành tròn
 	Specify center of ellipse	Chỉ định tâm elip
@@ -933,7 +935,7 @@
 	Specify insertion point	Chỉ định điểm chèn
 	A drawing opened from a file keeps that file's format.	Bản vẽ mở từ một tệp sẽ giữ nguyên định dạng của tệp đó.
 	An array that would create more objects than this is refused.	Mảng tạo nhiều đối tượng hơn mức này sẽ bị từ chối.
-	CADCraft keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADCraft lưu các tùy chọn này, chế độ bắt điểm và các chế độ hỗ trợ vẽ cho tài khoản người dùng của bạn, rồi khôi phục khi khởi động.
+	CADVie keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADVie lưu các tùy chọn này, chế độ bắt điểm và các chế độ hỗ trợ vẽ cho tài khoản người dùng của bạn, rồi khôi phục khi khởi động.
 	Changes apply at once and are kept for next time.	Thay đổi có hiệu lực ngay và được giữ lại cho lần sau.
 	Command line history	Lịch sử dòng lệnh
 	Copy as JSON	Sao chép dưới dạng JSON
@@ -962,7 +964,7 @@
 	Selection	Lựa chọn
 	Settings...	Cài đặt...
 	Show Quick Properties for selected objects	Hiển thị thuộc tính nhanh cho đối tượng đã chọn
-	Snap, grid, polar tracking and Dynamic Input:	Snap, lưới, dò theo góc và Dynamic input:
+	Snap, grid, polar tracking and Dynamic Input:	Snap, lưới, dò theo góc cực và nhập động:
 	The aperture is how near the cursor must come to a point for an object snap to find it.	Khẩu độ là khoảng cách con trỏ cần tiến gần đến một điểm để bắt điểm đối tượng tìm thấy điểm đó.
 	User Preferences	Tùy chọn người dùng
 	objects	đối tượng
@@ -1031,7 +1033,7 @@
 	Specify width for rectangles	Chỉ định bề rộng cho hình chữ nhật
 	Sphere	Hình cầu
 	Spline	Spline
-	Spline Edit	Chỉnh sửa spline
+	Spline Edit	Sửa spline
 	Stack (type 1/2 then select)	Xếp chồng (nhập 1/2 rồi chọn)
 	Standard	Standard
 	Start	Bắt đầu
@@ -1179,7 +1181,7 @@
 @plural	{n} contributor	{n} người đóng góp
 	Drawing as bytes	Bản vẽ dưới dạng byte
 	Services	Dịch vụ
-	Hide CADCraft	Ẩn CADCraft
+	Hide CADVie	Ẩn CADVie
 	Hide Others	Ẩn các ứng dụng khác
 	Accessibility	Trợ năng
 	Show System Cursor	Hiển thị con trỏ hệ thống
@@ -1187,15 +1189,15 @@
 	Animation effects	Hiệu ứng chuyển động
 	Import...	Nhập...
 	Export...	Xuất...
-	Batch Publish...	In/xuất hàng loạt...
+	Batch Publish...	Xuất bản hàng loạt...
 	Scale List...	Danh sách tỉ lệ...
-	Annotative Object Scale	Tỉ lệ đối tượng chú thích
+	Annotative Object Scale	Tỉ lệ đối tượng có chú thích
 	Add Current Scale	Thêm tỉ lệ hiện hành
 	Delete Current Scale	Xóa tỉ lệ hiện hành
 	Add/Delete Scales...	Thêm/Xóa tỉ lệ...
 	Synchronize Multiple-scale Positions	Đồng bộ vị trí đa tỉ lệ
-	Annotative Update	Cập nhật chú thích
-	Show Annotative Objects	Hiển thị đối tượng chú thích
+	Annotative Update	Cập nhật đối tượng có chú thích
+	Show Annotative Objects	Hiển thị đối tượng có chú thích
 	Current Scale Only	Chỉ tỉ lệ hiện hành
 	All Scales	Tất cả tỉ lệ
 	Drawing Recovery Manager...	Trình quản lý khôi phục bản vẽ...
@@ -1213,7 +1215,7 @@
 	X	X
 	Y	Y
 	B	B
-	CADCraft	CADCraft
+	CADVie	CADVie
 	More toolbar commands	Thêm lệnh thanh công cụ
 menu	View	Xem
 menu	Draw	Vẽ
@@ -1225,7 +1227,7 @@ menu	Modify	Hiệu chỉnh
 	Query Texts	Truy vấn chữ
 	Analyze Shapes	Phân tích hình dạng
 	Check for Updates…	Kiểm tra cập nhật…
-	CADCraft is up to date.	CADCraft đã là phiên bản mới nhất.
+	CADVie is up to date.	CADVie đã là phiên bản mới nhất.
 	Could not check for updates.	Không thể kiểm tra cập nhật.
 	3D Mouse	Chuột 3D
 	3D Mouse Navigation	Điều hướng chuột 3D
@@ -1239,14 +1241,14 @@ menu	Modify	Hiệu chỉnh
 	Automatic save file location	Vị trí tệp tự động lưu
 	Calibrate	Hiệu chỉnh
 	Calibrate 3D Mouse	Hiệu chỉnh chuột 3D
-	Collapse Palettes	Thu gọn bảng
+	Collapse Palettes	Thu gọn bảng công cụ
 	Default save version	Phiên bản lưu mặc định
 	Drawings with no file yet are saved in the default version. 0 minutes turns automatic save off.	Bản vẽ chưa có tệp sẽ được lưu theo phiên bản mặc định. 0 phút sẽ tắt tự động lưu.
 	Enable 3D mouse navigation	Bật điều hướng chuột 3D
 	Left device button: zoom extents. Right device button: calibrate.	Nút trái của thiết bị: thu phóng toàn bộ. Nút phải của thiết bị: hiệu chỉnh.
-	Move sideways to pan; push/pull or twist to zoom.	Di chuyển ngang để pan; đẩy/kéo hoặc xoay để thu phóng.
+	Move sideways to pan; push/pull or twist to zoom.	Di chuyển ngang để kéo nhìn; đẩy/kéo hoặc xoay để thu phóng.
 	No supported 3D mouse found	Không tìm thấy chuột 3D được hỗ trợ
-	Pan sensitivity	Độ nhạy pan
+	Pan sensitivity	Độ nhạy kéo nhìn
 	Release the 3D mouse to calibrate its resting position	Thả chuột 3D để hiệu chỉnh vị trí nghỉ của nó
 	Reverse zoom direction	Đảo chiều thu phóng
 	Run Script...	Chạy script...
@@ -1257,6 +1259,8 @@ menu	Modify	Hiệu chỉnh
 	Move Down	Chuyển xuống dưới
 	Reset Tool Sets	Đặt lại bộ công cụ
 	Switch the interface to {name}	Chuyển giao diện sang {name}
+	Add a command	Thêm lệnh vào nhóm
+	Search commands	Tìm lệnh
 	Time-sensitive right-click: a quick click is Enter, holding opens the menu	Nhấp phải theo thời gian: nhấp nhanh là Enter, giữ lâu để mở menu
 	Turned off, a right-click while a command runs always opens the shortcut menu.	Khi tắt, nhấp phải trong lúc lệnh đang chạy luôn mở menu ngữ cảnh.
 	Zoom sensitivity	Độ nhạy thu phóng
@@ -1300,7 +1304,7 @@ menu	Modify	Hiệu chỉnh
 	Exclude:	Loại trừ:
 	Grips	Grip
 	Groups	Nhóm
-	Hatch and Gradient	Hatch và gradient
+	Hatch and Gradient	Hatch và tô chuyển màu
 	Hatch origin	Gốc hatch
 	Hatch Pick	Chọn hatch
 	Hatches	Hatch
@@ -1453,12 +1457,12 @@ menu	Modify	Hiệu chỉnh
 	Create backup copy with each save	Tạo bản sao lưu mỗi khi lưu
 	Change Properties	Đổi thuộc tính
 	Font	Phông chữ
-	Save Layout as Template	Lưu layout thành mẫu
+	Save Layout as Template	Lưu layout thành mẫu bản vẽ
 	Add a drawing file as a block library	Thêm tệp bản vẽ làm thư viện block
 	Add a folder of drawings or a drawing file to use its blocks.	Thêm thư mục chứa bản vẽ hoặc tệp bản vẽ để dùng các block của nó.
 	Block Libraries	Thư viện block
 	Block Library	Thư viện block
-	Blocks Palette	Bảng block
+	Blocks Palette	Bảng công cụ block
 	Click a block, then pick its insertion point.	Nhấp vào một block, rồi chỉ định điểm chèn của nó.
 	Current Drawing	Bản vẽ hiện hành
 	Details	Chi tiết
@@ -1497,7 +1501,7 @@ menu	Modify	Hiệu chỉnh
 	Edit Text	Sửa chữ
 	The drawing changed. Close the window and open it again.	Bản vẽ đã thay đổi. Đóng cửa sổ và mở lại.
 	Use system title bar	Dùng thanh tiêu đề của hệ thống
-	Show a basic title bar for the window buttons above CADCraft's own. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Hiện một thanh tiêu đề đơn giản cho các nút cửa sổ phía trên thanh của CADCraft. GNOME không vẽ thanh tiêu đề cho ứng dụng, nên thanh này không theo chủ đề của nó.
+	Show a basic title bar for the window buttons above CADVie's own. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Hiện một thanh tiêu đề đơn giản cho các nút cửa sổ phía trên thanh của CADVie. GNOME không vẽ thanh tiêu đề cho ứng dụng, nên thanh này không theo chủ đề của nó.
 # Phase 1 of craft-i18n#401: the strings the translation_gaps report listed as missing for vi.
 # Dimension Style Manager (DIMSTYLE)
 	<style overrides>	<ghi đè kiểu>
@@ -1505,7 +1509,7 @@ menu	Modify	Hiệu chỉnh
 	All properties of {style}	Mọi thuộc tính của {style}
 	All styles	Tất cả kiểu
 	Alternate Units	Đơn vị thay thế
-	Annotative	Chú thích
+	Annotative	Có chú thích
 	Compare	So sánh
 	Compare Dimension Styles	So sánh kiểu kích thước
 	Compare...	So sánh...
@@ -1693,15 +1697,15 @@ menu	Modify	Hiệu chỉnh
 	Rows	Hàng
 	Select objects first	Hãy chọn đối tượng trước
 # Keyboard shortcuts
-	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	Phím tắt bạn đặt sẽ được ưu tiên hơn phím tắt sẵn có của CADCraft. Thay đổi có hiệu lực ngay và được giữ lại cho lần sau.
-	Back to CADCraft's shortcut	Trở về phím tắt của CADCraft
+	A shortcut you give wins over CADVie's own. Changes apply at once and are kept for next time.	Phím tắt bạn đặt sẽ được ưu tiên hơn phím tắt sẵn có của CADVie. Thay đổi có hiệu lực ngay và được giữ lại cho lần sau.
+	Back to CADVie's shortcut	Trở về phím tắt của CADVie
 	Keyboard Shortcuts	Phím tắt
 	Keyboard Shortcuts...	Phím tắt...
 	Needs Ctrl, Alt or a function key	Cần Ctrl, Alt hoặc một phím chức năng
 	Press the keys	Nhấn tổ hợp phím
 	Replaces the shortcut of {commands}	Thay phím tắt của {commands}
 # Right-click customization and update check (Options)
-	Check for updates when CADCraft starts	Kiểm tra cập nhật khi CADCraft khởi động
+	Check for updates when CADVie starts	Kiểm tra cập nhật khi CADVie khởi động
 	Command Mode	Chế độ lệnh
 	Default Mode	Chế độ mặc định
 	Edit Mode	Chế độ chỉnh sửa
@@ -1718,7 +1722,7 @@ menu	Modify	Hiệu chỉnh
 	Shortcut Menu: enabled when command options are present	Menu ngữ cảnh: bật khi lệnh có tùy chọn
 	Turn on time-sensitive right-click	Bật nhấp phải theo thời gian
 	Turned off, a right-click while a command runs does what Right-Click Customization sets for Command mode.	Khi tắt, nhấp phải trong lúc lệnh đang chạy sẽ làm theo thiết lập Chế độ lệnh trong Tùy chỉnh nhấp phải.
-	Turned off, CADCraft never offers an update on its own; Help ▸ Check for Updates… still looks.	Khi tắt, CADCraft không tự đề xuất cập nhật; Trợ giúp ▸ Kiểm tra cập nhật… vẫn kiểm tra được.
+	Turned off, CADVie never offers an update on its own; Help ▸ Check for Updates… still looks.	Khi tắt, CADVie không tự đề xuất cập nhật; Trợ giúp ▸ Kiểm tra cập nhật… vẫn kiểm tra được.
 	While a command runs, a quick click is Enter and a longer click opens the shortcut menu.	Khi lệnh đang chạy, nhấp nhanh là Enter, nhấp lâu hơn sẽ mở menu ngữ cảnh.
 	While a command runs:	Khi lệnh đang chạy:
 	With no command running, a quick click repeats the last command or runs what was typed.	Khi không có lệnh nào đang chạy, nhấp nhanh sẽ lặp lại lệnh trước hoặc chạy nội dung đã nhập.
@@ -1732,7 +1736,7 @@ menu	Modify	Hiệu chỉnh
 	World	Thế giới
 	Z	Z
 # Command aliases (ALIASEDIT)
-	Aliases are saved in your CADCraft profile and survive restarts.	Bí danh được lưu trong hồ sơ CADCraft của bạn và vẫn còn sau khi khởi động lại.
+	Aliases are saved in your CADVie profile and survive restarts.	Bí danh được lưu trong hồ sơ CADVie của bạn và vẫn còn sau khi khởi động lại.
 	Import and replace	Nhập và thay thế
 	Import: there is no file dialog here; run ALIASEDIT with the file's contents using its text parameter.	Nhập: ở đây không có hộp thoại chọn tệp; hãy chạy ALIASEDIT với nội dung của tệp qua tham số text.
 	Importing a file replaces your {n} aliases, and any changes not applied yet.	Nhập một tệp sẽ thay thế {n} bí danh của bạn và mọi thay đổi chưa áp dụng.
@@ -1743,7 +1747,7 @@ menu	Modify	Hiệu chỉnh
 # Commands, menus and panels
 	Change	Thay đổi
 	Clip Xref	Xén xref
-	Close panel	Đóng bảng
+	Close panel	Đóng bảng điều khiển
 	Close {panel}	Đóng {panel}
 	Describe Properties	Mô tả thuộc tính
 	DView	DView
@@ -1760,25 +1764,25 @@ menu	Modify	Hiệu chỉnh
 
 # ArtCraft feature naming
 	Additional Tools	Công cụ bổ sung
-	Select at least one sheet.	Hãy chọn ít nhất một tờ.
-	There is no file dialog here; run PUBLISH with parameters, e.g. publish {"path": "set.pdf", "layouts": ["Layout1"], "combine": true}	Không có hộp thoại chọn file ở đây; hãy chạy PUBLISH với tham số, ví dụ publish {"path": "set.pdf", "layouts": ["Layout1"], "combine": true}
+	Select at least one sheet.	Hãy chọn ít nhất một tờ vẽ.
+	There is no file dialog here; run PUBLISH with parameters, e.g. publish {"path": "set.pdf", "layouts": ["Layout1"], "combine": true}	Không có hộp thoại chọn tệp ở đây; hãy chạy PUBLISH với tham số, ví dụ publish {"path": "set.pdf", "layouts": ["Layout1"], "combine": true}
 	Export to PDF	Xuất ra PDF
-	Sheets to publish	Các tờ cần xuất
+	Sheets to publish	Các tờ vẽ cần xuất bản
 	Select None	Bỏ chọn tất cả
 	Layouts Only	Chỉ các layout
 	Output	Đầu ra
-	One multi-page PDF file (one page per sheet)	Một file PDF nhiều trang (mỗi tờ một trang)
-	A separate PDF file for each sheet (NAME-sheet.pdf)	Mỗi tờ một file PDF riêng (TÊN-tờ.pdf)
-	{n} sheet(s) selected	Đã chọn {n} tờ
-	Publish...	Xuất...
-	Block Manager	Quản lý block
+	One multi-page PDF file (one page per sheet)	Một tệp PDF nhiều trang (mỗi tờ vẽ một trang)
+	A separate PDF file for each sheet (NAME-sheet.pdf)	Mỗi tờ vẽ một tệp PDF riêng (TÊN-tờ.pdf)
+	{n} sheet(s) selected	Đã chọn {n} tờ vẽ
+	Publish...	Xuất bản...
+	Block Manager	Trình quản lý block
 	The Block Editor is open: close it (BCLOSE) to change block definitions here.	Trình sửa block đang mở: đóng nó (BCLOSE) để thay đổi định nghĩa block tại đây.
 	Search	Tìm
 	Unused only	Chỉ block không dùng
 	New Block...	Block mới...
 	Make a block from objects (BLOCK)	Tạo block từ các đối tượng (BLOCK)
-	Write Block...	Ghi block ra file...
-	Write a block or objects to a drawing file (WBLOCK)	Ghi một block hoặc các đối tượng ra file bản vẽ (WBLOCK)
+	Write Block...	Ghi block ra tệp...
+	Write a block or objects to a drawing file (WBLOCK)	Ghi một block hoặc các đối tượng ra tệp bản vẽ (WBLOCK)
 	Purge Unused ({n})	Xóa block không dùng ({n})
 	Delete every block definition with no references	Xóa mọi định nghĩa block không có tham chiếu nào
 	References	Tham chiếu
@@ -1802,7 +1806,7 @@ menu	Modify	Hiệu chỉnh
 	Dekameters	Đềcamét
 	Astronomical units	Đơn vị thiên văn
 	Light years	Năm ánh sáng
-	Block Manager...	Quản lý block...
+	Block Manager...	Trình quản lý block...
 	Block Properties	Thuộc tính block
 	Delete Block	Xóa block
 	Select Block References	Chọn tham chiếu block
@@ -1815,13 +1819,13 @@ menu	Modify	Hiệu chỉnh
 	Annotation	Chú thích
 	Utilities	Tiện ích
 	Reference	Tham chiếu ngoài
-	Annotate	Ghi chú
+	Annotate	Chú thích
 	Dimensions	Kích thước
 	Leaders	Đường dẫn ghi chú
 	Geometric	Hình học
 	Dimensional	Kích thước
 	Navigate	Điều hướng
-	Palettes	Bảng
+	Palettes	Bảng công cụ
 	Ribbon	Ribbon
 	Vietnamese edition, based on CADCraft by the ArtCraft team. Not an official ArtCraft build.	Bản tiếng Việt, dựa trên CADCraft của nhóm ArtCraft. Không phải bản phát hành chính thức của ArtCraft.
 	Original CADCraft project	Dự án CADCraft gốc
@@ -1832,7 +1836,7 @@ menu	Modify	Hiệu chỉnh
 	>> Expression	>> Biểu thức
 	A segment is too small for the tile capture precision.	Có một đoạn quá nhỏ so với độ chính xác khi lấy mẫu ô.
 	Add line family	Thêm họ đường
-	AI apps reach the open CADCraft window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADCraft without a window.	Ứng dụng AI sẽ kết nối với cửa sổ CADCraft đang mở khi ArtCraft Launcher › Settings › AI agents có trên máy tính này. Trước đó, chúng làm việc với CADCraft mà không cần cửa sổ.
+	AI apps reach the open CADVie window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADVie without a window.	Ứng dụng AI sẽ kết nối với cửa sổ CADVie đang mở khi ArtCraft Launcher › Settings › AI agents có trên máy tính này. Trước đó, chúng làm việc với CADVie mà không cần cửa sổ.
 	AI apps work with the desktop app; the web version has no connection for them.	Ứng dụng AI làm việc với bản desktop; bản web không có kết nối cho chúng.
 	Align block with object?	Căn block theo đối tượng?
 	Associate the hatch with the new boundary?	Liên kết hatch với đường bao mới?
@@ -1857,7 +1861,7 @@ menu	Modify	Hiệu chỉnh
 	Combine identical rows?	Gộp các hàng giống nhau?
 	Combine layer property changes into one undo step?	Gộp các thay đổi thuộc tính layer thành một bước hoàn tác?
 	Combine text into a single MTEXT?	Gộp chữ thành một MTEXT duy nhất?
-	Combine zooms and pans into one undo step?	Gộp các thao tác thu phóng và pan thành một bước hoàn tác?
+	Combine zooms and pans into one undo step?	Gộp các thao tác thu phóng và kéo nhìn thành một bước hoàn tác?
 	Constant	Cố định
 	Constant?	Cố định?
 	Continuous	Liền
@@ -1941,7 +1945,7 @@ menu	Modify	Hiệu chỉnh
 	Enter layout option	Nhập tùy chọn layout
 	Enter layout to make current	Nhập layout cần đặt làm hiện hành
 	Enter layout to rename	Nhập layout cần đổi tên
-	Enter layout to save to template	Nhập layout cần lưu thành mẫu
+	Enter layout to save to template	Nhập layout cần lưu thành mẫu bản vẽ
 	Enter leader format option	Nhập tùy chọn định dạng đường dẫn ghi chú
 	Enter line spacing factor or distance	Nhập hệ số hoặc khoảng cách giãn dòng
 	Enter line spacing type	Nhập kiểu giãn dòng
@@ -2018,7 +2022,7 @@ menu	Modify	Hiệu chỉnh
 	Enter style name	Nhập tên kiểu
 	Enter symbol type to bind	Nhập loại ký hiệu cần gắn kết
 	Enter target layer name	Nhập tên layer đích
-	Enter template file name	Nhập tên tệp mẫu
+	Enter template file name	Nhập tên tệp mẫu bản vẽ
 	Enter the distance between rows or specify unit cell (---)	Nhập khoảng cách giữa các hàng hoặc chỉ định ô đơn vị (---)
 	Enter the drawing to compare with (an open drawing's name or a file path)	Nhập bản vẽ cần so sánh (tên một bản vẽ đang mở hoặc đường dẫn tệp)
 	Enter the maximum points for leader line	Nhập số điểm tối đa cho đường dẫn ghi chú
@@ -2139,7 +2143,7 @@ menu	Modify	Hiệu chỉnh
 	Select a viewport	Chọn một khung nhìn
 	Select an item in array to replace	Chọn một mục trong mảng cần thay thế
 	Select an object to copy	Chọn một đối tượng cần sao chép
-	Select annotative objects	Chọn các đối tượng chú thích
+	Select annotative objects	Chọn các đối tượng có chú thích
 	Select array	Chọn mảng
 	Select attributes	Chọn attribute
 	Select base dimension	Chọn kích thước cơ sở
@@ -2307,8 +2311,15 @@ menu	Modify	Hiệu chỉnh
 	Word-wrap text?	Tự động xuống dòng?
 	{count} more types	thêm {count} loại
 	{n} in the working set	{n} trong tập làm việc
+	Touch Mode	Chế độ cảm ứng
+	Automatic	Tự động
+	Esc	Hủy
+	Touch mode follows the screen: on, a touch screen is in use	Chế độ cảm ứng theo màn hình: đang bật vì có màn hình cảm ứng
+	Touch mode follows the screen: off until a touch screen is used	Chế độ cảm ứng theo màn hình: tắt cho đến khi chạm vào màn hình
+	Touch mode is on	Đã bật chế độ cảm ứng
+	Touch mode is off	Đã tắt chế độ cảm ứng
 # Saving in the browser (apps/cadcraft-web/src/browser_files.rs)
-	Drawings and SHX fonts	Bản vẽ và phông SHX
+	Drawings and fonts	Bản vẽ và phông chữ
 	{kind} file	Tệp {kind}
 	Open: the file could not be read ({why})	Mở: không đọc được tệp ({why})
 	Saved over {name} on this device.	Đã lưu đè lên {name} trên máy này.

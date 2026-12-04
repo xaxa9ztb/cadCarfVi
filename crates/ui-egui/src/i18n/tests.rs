@@ -596,7 +596,7 @@ fn dialogs_render_in_every_language_and_keep_their_source_ids() {
     for language in translated() {
         for (dialog, heading) in [
             ("dsettings", "Drafting Settings"),
-            ("about", "About CADCraft"),
+            ("about", "About CADVie"),
             ("commands", "Command Reference"),
             ("layers", "Layer Properties Manager"),
             ("qselect", "Quick Select"),

@@ -1,0 +1,5 @@
+# Thay đổi của bản gốc storytold/cadcraft đã xử lý bằng tay (không qua `git cherry-pick -x`).
+# Mỗi dòng: <sha của bản gốc> <applied|skipped> [ghi chú]. Dòng bắt đầu bằng # là chú thích.
+# .github/scripts/upstream_watch.py bỏ qua các sha có ở đây khi lập danh sách.
+# Ví dụ:
+# 0123abcd skipped chỉ là CI của bản gốc

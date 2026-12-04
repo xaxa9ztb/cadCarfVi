@@ -1,12 +1,16 @@
-CADCraft
+CADVie
+A modified, Vietnamese edition of CADCraft. Changes by the CADVie contributors are licensed under
+the same terms.
+
+Based on CADCraft (https://github.com/storytold/cadcraft)
 Copyright (c) 2026 ArtCraft Team and the CADCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-This is a modified, Vietnamese edition of CADCraft (https://github.com/storytold/cadcraft), based
-on CADCraft by the ArtCraft team. It is not an ArtCraft product and is not made or endorsed by the
-ArtCraft Team. The ArtCraft name, wordmark and logos are trademarks of the ArtCraft Team; as
-docs/brand/LICENSE-brand.txt requires of modified versions, the logo files were removed from it.
+CADVie is based on CADCraft by the ArtCraft team. It is not an ArtCraft or CADCraft product and is
+not made or endorsed by the ArtCraft Team. The ArtCraft name, wordmark and logos are trademarks of
+the ArtCraft Team; as docs/brand/LICENSE-brand.txt requires of modified versions, the logo files
+were removed from it, and CADVie uses its own name and its own icon (packaging/cadvie-icon.py).
 
 Third-party material
 
