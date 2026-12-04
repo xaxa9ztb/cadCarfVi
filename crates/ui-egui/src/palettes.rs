@@ -22,6 +22,13 @@ type Tool = (Icon, &'static str, &'static str);
 
 /// Tool Sets groups: (name, large tools, small tools).
 pub const DRAFTING: &[(&str, &[Tool], &[Tool])] = &[
+    // First, above Draw, so a drawing's way out to PDF is in sight from the start; each category's
+    // gear moves it or hides its tools.
+    (
+        "Export",
+        &[(Icon::ExportPdf, "exportpdf", "Export to PDF..."), (Icon::Plot, "plot", "Print"), (Icon::Language, LANGUAGE_SWITCH, "Language")],
+        &[],
+    ),
     (
         "Draw",
         &[
@@ -137,6 +144,41 @@ pub const DRAFTING: &[(&str, &[Tool], &[Tool])] = &[
     ),
 ];
 
+/// The Tool Sets button that switches the interface between Vietnamese and English: it runs
+/// `ui.language` with the other of the two, so automation reaches it through that command.
+pub const LANGUAGE_SWITCH: &str = "ui.language";
+
+/// The language [`LANGUAGE_SWITCH`] switches to from the one shown: English from Vietnamese, else Vietnamese.
+pub fn language_switch_target(shown: &str) -> crate::i18n::Preference {
+    if shown == "vi" { crate::i18n::Preference::English } else { crate::i18n::Preference::Vietnamese }
+}
+
+type Group = (&'static str, &'static [Tool], &'static [Tool]);
+
+/// `groups` in the user's order: the categories `order` names first, as it lists them, then the
+/// rest in their built-in order (a category added in a later version shows up at the end).
+pub fn ordered_groups(groups: &'static [Group], order: &[String]) -> Vec<&'static Group> {
+    let mut out: Vec<&'static Group> = Vec::with_capacity(groups.len());
+    for g in order.iter().filter_map(|name| groups.iter().find(|(n, _, _)| n == name)).chain(groups) {
+        if !out.iter().any(|(n, _, _)| *n == g.0) {
+            out.push(g);
+        }
+    }
+    out
+}
+
+/// Move the category `name` of `groups` one place up (`-1`) or down (`1`) in `order`, keeping the
+/// order the other tab's categories have there.
+pub fn move_group(order: &mut Vec<String>, groups: &'static [Group], name: &str, step: isize) {
+    let mut names: Vec<String> = ordered_groups(groups, order).iter().map(|(n, _, _)| n.to_string()).collect();
+    let Some(i) = names.iter().position(|n| n == name) else { return };
+    let Some(j) = i.checked_add_signed(step).filter(|j| *j < names.len()) else { return };
+    names.swap(i, j);
+    order.retain(|n| !names.contains(n));
+    names.append(order);
+    *order = names;
+}
+
 fn command_known(id: &str) -> bool {
     cadcraft_engine::find_command(id).is_some() || crate::menus::is_ui_command(id)
 }
@@ -182,11 +224,16 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
         let mut toggle_group = None;
         let mut tool_visible: Option<(String, bool)> = None;
         let mut restore: Vec<String> = Vec::new();
+        let mut moved: Option<(&'static str, isize)> = None;
+        let mut reset = false;
+        let switch_to = language_switch_target(app.language());
+        let tab_groups: &'static [Group] = if app.ui.toolset_tab == "Drafting" { DRAFTING } else { MODELING };
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                let groups: &[(&str, &[Tool], &[Tool])] = if app.ui.toolset_tab == "Drafting" { DRAFTING } else { MODELING };
-                for (name, large, small) in groups {
+                let groups = ordered_groups(tab_groups, &app.ui.toolset_order);
+                let last = groups.len().saturating_sub(1);
+                for (index, (name, large, small)) in groups.into_iter().enumerate() {
                     let collapsed = app.ui.collapsed_groups.iter().any(|g| g == name);
                     // Header.
                     let (hr, hresp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
@@ -225,6 +272,16 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                         if ui.selectable_label(false, crate::tl!("Show All")).clicked() {
                             restore = large.iter().chain(small.iter()).map(|(_, cmd, _)| cmd.to_string()).collect();
                         }
+                        ui.separator();
+                        if ui.add_enabled(index > 0, egui::Button::new(crate::tl!("Move Up")).frame(false)).clicked() {
+                            moved = Some((name, -1));
+                        }
+                        if ui.add_enabled(index < last, egui::Button::new(crate::tl!("Move Down")).frame(false)).clicked() {
+                            moved = Some((name, 1));
+                        }
+                        if ui.selectable_label(false, crate::tl!("Reset Tool Sets")).clicked() {
+                            reset = true;
+                        }
                     });
                     if !collapsed {
                         ui.add_space(4.0);
@@ -237,6 +294,13 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                                     if hidden(cmd) {
                                         continue;
                                     }
+                                    let switch;
+                                    let tip: &str = if *cmd == LANGUAGE_SWITCH {
+                                        switch = crate::tf!("Switch the interface to {name}", name = switch_to.native_name());
+                                        &switch
+                                    } else {
+                                        tip
+                                    };
                                     ui.add_enabled_ui(command_known(cmd), |ui| {
                                         if icons::button(ui, *icon, 40.0, tip, false).clicked() {
                                             clicked = Some(cmd);
@@ -278,6 +342,14 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
         if !restore.is_empty() {
             app.ui.hidden_tools.retain(|h| !restore.contains(h));
         }
+        if let Some((name, step)) = moved {
+            move_group(&mut app.ui.toolset_order, tab_groups, name, step);
+        }
+        if reset {
+            app.ui.toolset_order.clear();
+            app.ui.hidden_tools.clear();
+            app.ui.collapsed_groups.clear();
+        }
         if let Some(g) = toggle_group {
             if let Some(i) = app.ui.collapsed_groups.iter().position(|x| *x == g) {
                 app.ui.collapsed_groups.remove(i);
@@ -287,12 +359,24 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
         }
         if let Some(c) = clicked {
             app.cmd.buffer.clear();
-            app.start(c);
+            if c == LANGUAGE_SWITCH {
+                let _ = app.run(LANGUAGE_SWITCH, json!({"lang": switch_to.code()}));
+                ui.ctx().request_repaint();
+            } else {
+                app.start(c);
+            }
         }
     });
 }
 
 pub const MODELING: &[(&str, &[Tool], &[Tool])] = &[
+    // First, above Draw, so a drawing's way out to PDF is in sight from the start; each category's
+    // gear moves it or hides its tools.
+    (
+        "Export",
+        &[(Icon::ExportPdf, "exportpdf", "Export to PDF..."), (Icon::Plot, "plot", "Print"), (Icon::Language, LANGUAGE_SWITCH, "Language")],
+        &[],
+    ),
     (
         "Primitives",
         &[(Icon::Blocks, "box", "Box"), (Icon::Circle, "cylinder", "Cylinder"), (Icon::Polygon, "pyramid", "Pyramid")],

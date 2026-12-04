@@ -21,6 +21,10 @@ pub enum Icon {
     Preview,
     Import,
     Export,
+    /// Export to PDF: a page with a PDF band and an arrow out of it.
+    ExportPdf,
+    /// The interface language: a globe with the letters of two languages.
+    Language,
     Attach,
     Share,
     ZoomWindow,
@@ -338,6 +342,25 @@ fn paint_file_view(pen: &Pen<'_>, icon: Icon, b: Color32, a: Color32, dim: bool)
                 pen.p.line_segment([pen.at(9.0, 13.0), pen.at(17.0, 13.0)], thick);
                 pen.big_arrow(24.0, 13.0, 1.0, 0.0, 7.0, 5.0, a);
             }
+        }
+        ExportPdf => {
+            pen.poly(&[(4.0, 2.0), (13.0, 2.0), (17.0, 6.0), (17.0, 22.0), (4.0, 22.0)], true, b);
+            pen.poly(&[(13.0, 2.0), (13.0, 6.0), (17.0, 6.0)], false, b);
+            // The band reads PDF in the panel colour, so the letters keep the band's contrast in every theme.
+            pen.fill_rect(1.0, 9.0, 15.0, 7.0, a);
+            pen.text(8.5, 12.6, "PDF", 6.2, if dim { Tokens::get().panel.gamma_multiply(0.4) } else { Tokens::get().panel });
+            pen.p.line_segment([pen.at(15.0, 19.0), pen.at(20.0, 19.0)], Stroke::new(pen.w * 2.0, a));
+            pen.big_arrow(24.0, 19.0, 1.0, 0.0, 5.0, 3.6, a);
+        }
+        Language => {
+            // A globe (outline, equator and a meridian) with a lettered tag over its lower right.
+            pen.c(10.0, 10.0, 8.0, b);
+            pen.l(2.0, 10.0, 18.0, 10.0);
+            pen.arc(10.0, 10.0, 8.0, 60.0, 120.0, b);
+            pen.arc(10.0, 10.0, 8.0, 240.0, 300.0, b);
+            pen.poly(&[(10.0, 2.0), (6.5, 6.0), (6.5, 14.0), (10.0, 18.0), (13.5, 14.0), (13.5, 6.0)], true, b);
+            pen.fill_rect(12.0, 14.0, 11.5, 9.0, a);
+            pen.text(17.75, 18.6, "Aa", 7.0, if dim { Tokens::get().panel.gamma_multiply(0.4) } else { Tokens::get().panel });
         }
         Attach => {
             pen.rect(4.0, 5.0, 16.0, 14.0, b);

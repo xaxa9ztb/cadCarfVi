@@ -79,3 +79,50 @@ fn a_hidden_tool_leaves_the_palette_and_show_all_puts_it_back() {
     assert!(harness.state().ui.hidden_tools.is_empty(), "Show all empties the list");
     assert!(harness.query_by_role_and_label(egui::accesskit::Role::Button, HIDDEN).is_some(), "the tool is back in the palette");
 }
+
+#[test]
+fn export_to_pdf_sits_above_the_drawing_tools() {
+    let harness = harness();
+    let pdf = harness.get_by_role_and_label(egui::accesskit::Role::Button, "Export to PDF...");
+    let line = harness.get_by_role_and_label(egui::accesskit::Role::Button, "Line");
+    assert!(pdf.rect().bottom() <= line.rect().top(), "Export to PDF comes before the Draw tools");
+    assert!(pdf.rect().left() < 300.0, "the button is in the Tool Sets on the left, not only the tool bar");
+}
+
+#[test]
+fn the_options_menu_moves_a_category_and_reset_restores_the_order() {
+    let mut harness = harness();
+    harness.get_by_label("Draw options").click();
+    harness.run_steps(5);
+    harness.get_by_label("Move Up").click();
+    harness.run_steps(5);
+    let order = &harness.state().ui.toolset_order;
+    let draw = order.iter().position(|g| g == "Draw").expect("the move is kept in the UI state");
+    let export = order.iter().position(|g| g == "Export").expect("the categories of the tab are listed");
+    assert!(draw < export, "Draw moved above Export");
+    let pdf = harness.get_by_role_and_label(egui::accesskit::Role::Button, "Export to PDF...");
+    let line = harness.get_by_role_and_label(egui::accesskit::Role::Button, "Line");
+    assert!(line.rect().bottom() <= pdf.rect().top(), "the palette follows the new order");
+
+    // The options menu stays open after a move, so Draw can be moved again at once.
+    if harness.query_by_label("Reset Tool Sets").is_none() {
+        harness.get_by_label("Draw options").click();
+        harness.run_steps(5);
+    }
+    harness.get_by_label("Reset Tool Sets").click();
+    harness.run_steps(5);
+    assert!(harness.state().ui.toolset_order.is_empty(), "reset goes back to the built-in order");
+}
+
+#[test]
+fn the_language_button_switches_between_vietnamese_and_english() {
+    let mut harness = harness();
+    let english = harness.state().language();
+    assert_ne!(english, "vi", "the test starts outside Vietnamese");
+    harness.get_by_label("Switch the interface to Tiếng Việt").click();
+    harness.run_steps(5);
+    assert_eq!(harness.state().language(), "vi", "the button switches to Vietnamese");
+    harness.get_by_label("Chuyển giao diện sang English").click();
+    harness.run_steps(5);
+    assert_eq!(harness.state().language(), "en", "pressed again it switches back to English");
+}
