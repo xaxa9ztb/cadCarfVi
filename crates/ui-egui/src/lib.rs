@@ -278,6 +278,11 @@ pub struct Services {
     /// The host has no file system to read a path from (the browser): a dropped file's contents
     /// are what it loads, and APPLOAD says so instead of asking for a name it cannot read.
     pub no_file_system: bool,
+    /// Show a picker for font files the user has (TrueType, OpenType, SHX) and load the chosen
+    /// ones for drawing text: Format ▸ Load Fonts... (`ui.fonts.load`). Set by the web build,
+    /// which can't read the computer's fonts; it keeps the fonts in the browser for later visits.
+    /// `None` on the desktop, which reads installed fonts and the font folders in Options.
+    pub pick_fonts: Option<Box<dyn Fn()>>,
     /// Pick a `.pgp` alias file, starting in the folder given (the last import's).
     pub pick_pgp: Option<Box<dyn Fn(Option<&str>) -> Option<String>>>,
     /// Show a folder in the system's file manager, creating it first if needed. `None` where

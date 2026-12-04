@@ -17,6 +17,8 @@ pub mod download;
 #[cfg(target_arch = "wasm32")]
 mod file_providers;
 #[cfg(target_arch = "wasm32")]
+mod font_store;
+#[cfg(target_arch = "wasm32")]
 mod host;
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -229,6 +231,11 @@ mod web {
                             picker.pick();
                             None
                         }));
+                        // Format ▸ Load Fonts...: the user's own fonts, kept in the browser and
+                        // loaded again on the next visit (`font_store.rs`).
+                        let font_picker = inbox.clone();
+                        app.services.pick_fonts = Some(Box::new(move || font_picker.pick_fonts()));
+                        crate::font_store::load(inbox.clone());
                         let host = app_bridge.inspect(|bridge| {
                             bridge.listen(inbox.clone());
                             bridge.post_ready();
