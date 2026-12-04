@@ -128,7 +128,7 @@ impl Agents {
             status.port = Some(port);
         } else if self.other_window && status.port.is_none() {
             status.problem =
-                Some(LinkProblem::App("Another CADCraft window takes the agents; this one takes over when that window closes.".to_string()));
+                Some(LinkProblem::App("Another CADVie window takes the agents; this one takes over when that window closes.".to_string()));
         }
         status
     }
@@ -162,13 +162,13 @@ impl Agents {
         }
         if cadcraft_engine::file_access::current().is_some() {
             return Err(
-                "The AI Agents settings can't be saved while an AI agent's work is running in CADCraft; save them again once it has finished"
+                "The AI Agents settings can't be saved while an AI agent's work is running in CADVie; save them again once it has finished"
                     .to_string(),
             );
         }
         let saved = match &self.settings_dir {
             Some(dir) => agent_settings::save(dir, &settings).map_err(|e| format!("couldn't save the agent settings: {e}")),
-            None => Err("couldn't save the agent settings: CADCraft has no settings folder".to_string()),
+            None => Err("couldn't save the agent settings: CADVie has no settings folder".to_string()),
         };
         self.settings = settings;
         saved

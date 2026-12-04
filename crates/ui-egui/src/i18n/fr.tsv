@@ -28,7 +28,7 @@
 	= Equals	= Égal à
 	> Greater than	> Supérieur à
 	About	À propos
-	About CADCraft	À propos de CADCraft
+	About CADVie	À propos de CADVie
 	Absolute	Absolu
 	Add Leader	Ajouter un repère
 	Align	Aligner
@@ -84,7 +84,7 @@
 	ByBlock	DuBloc
 	ByColor	Par couleur
 	ByLayer	DuCalque
-	CADCraft Help	Aide de CADCraft
+	CADVie Help	Aide de CADVie
 	Cancel	Annuler
 	Cartesian (x, y)	Cartésien (x, y)
 	Center	Centre
@@ -590,7 +590,7 @@
 	Quick Select Properties	Propriétés de la sélection rapide
 	Quick Select...	Sélection rapide...
 	QuickCalc	Calculatrice rapide
-	Quit CADCraft	Quitter CADCraft
+	Quit CADVie	Quitter CADVie
 	Radius	Rayon
 	Raster Image	Image raster
 	Ray	Rayon
@@ -998,7 +998,7 @@
 @plural	{n} contributor	{n} contributeur|{n} contributeurs
 	Drawing as bytes	Dessin sous forme d'octets
 	Services	Services
-	Hide CADCraft	Masquer CADCraft
+	Hide CADVie	Masquer CADVie
 	Hide Others	Masquer les autres
 	Accessibility	Accessibilité
 	Show System Cursor	Afficher le curseur système
@@ -1013,7 +1013,7 @@
 	Query Texts	Interroger les textes
 	Analyze Shapes	Analyser les formes
 	Check for Updates…	Rechercher des mises à jour…
-	CADCraft is up to date.	CADCraft est à jour.
+	CADVie is up to date.	CADVie est à jour.
 	Could not check for updates.	Impossible de rechercher les mises à jour.
 	Add a drawing file as a block library	Ajouter un fichier de dessin comme bibliothèque de blocs
 	Add a folder of drawings or a drawing file to use its blocks.	Ajoutez un dossier de dessins ou un fichier de dessin pour utiliser ses blocs.
@@ -1063,10 +1063,10 @@
 	Replaces the shortcut of {commands}	Remplace le raccourci de : {commands}
 	Needs Ctrl, Alt or a function key	Il faut Ctrl, Alt ou une touche de fonction
 	Press the keys	Appuyez sur les touches
-	Back to CADCraft's shortcut	Revenir au raccourci de CADCraft
-	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	Un raccourci que vous définissez l'emporte sur celui de CADCraft. Les modifications s'appliquent tout de suite et sont conservées.
+	Back to CADVie's shortcut	Revenir au raccourci de CADVie
+	A shortcut you give wins over CADVie's own. Changes apply at once and are kept for next time.	Un raccourci que vous définissez l'emporte sur celui de CADVie. Les modifications s'appliquent tout de suite et sont conservées.
 	Use system title bar	Utiliser la barre de titre du système
-	Show a basic title bar for the window buttons above CADCraft's own. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Affiche une barre de titre simple avec les boutons de la fenêtre au-dessus de celle de CADCraft. GNOME ne dessine pas de barre de titre pour les applications, celle-ci ne suit donc pas son thème.
+	Show a basic title bar for the window buttons above CADVie's own. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Affiche une barre de titre simple avec les boutons de la fenêtre au-dessus de celle de CADVie. GNOME ne dessine pas de barre de titre pour les applications, celle-ci ne suit donc pas son thème.
 
 # ArtCraft feature naming
 	Additional Tools	Outils supplémentaires
