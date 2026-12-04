@@ -18,6 +18,8 @@ pub mod download;
 mod file_providers;
 #[cfg(target_arch = "wasm32")]
 mod host;
+#[cfg(target_arch = "wasm32")]
+mod pwa;
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod panel_layout;
@@ -166,6 +168,7 @@ mod web {
             }
             None => cadcraft_engine::cmd::file::set_deliver(crate::download::download),
         }
+        crate::pwa::register(bridge.is_some());
         let app_bridge = bridge.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
@@ -191,6 +194,9 @@ mod web {
                         app.ui.interface_language = cadcraft_ui_egui::i18n::Preference::Vietnamese;
                         app.ui.show_ribbon = true;
                         app.ui.show_toolsets = true;
+                        // A tablet or phone: touch mode (larger controls, the touch bar, the
+                        // compact layout) from the first frame, not only after the first touch.
+                        app.touch.seen = crate::pwa::coarse_pointer();
                         // The provider capability is independent of the parent and same-document host modes.
                         // Avoid two hosts competing for the same Save command.
                         if app_bridge.is_none() {
