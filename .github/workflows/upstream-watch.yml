@@ -41,10 +41,11 @@ jobs:
         run: |
           {
             echo
-            echo "**Bản phát hành gần nhất của bản gốc:**"
+            echo "**Bản phát hành chính thức gần nhất của bản gốc** (không tính bản nightly):"
             echo
-            gh release list -R storytold/cadcraft -L 5 --json tagName,publishedAt,name \
-              -q '.[] | "- [\(.tagName)](https://github.com/storytold/cadcraft/releases/tag/\(.tagName)) — \(.publishedAt[:10]) — \(.name)"' || echo "- (không đọc được danh sách)"
+            gh api "repos/storytold/cadcraft/releases?per_page=100" \
+              -q '[.[] | select(.prerelease == false and .draft == false)][:5][] | "- [\(.tag_name)](\(.html_url)) — \(.published_at[:10]) — \(.name)"' \
+              || echo "- (không đọc được danh sách)"
           } >> report.md
 
       - name: Open or update the issue
