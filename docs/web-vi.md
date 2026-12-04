@@ -13,11 +13,10 @@ quyết định triển khai.
   (`apps/cadcraft-web/src/host.rs`: API `craft-web-host` đổi `name` thành `Option<String>`), đã build
   bằng `trunk build --release` và **chạy thử trong Chromium** (WebGL2): mở bản vẽ mẫu, Ribbon,
   Batch Publish, trình quản lý Block đều có.
-- **Giao diện web hiện vẫn hiện tiếng Anh**: giao diện tiếng Việt cần một phông có đủ chữ có dấu; bản
-  desktop lấy phông hệ thống (Segoe UI, Arial…), còn bản web không đọc được phông hệ thống và phông
-  mặc định của egui chỉ đến Latin Extended-A, nên ứng dụng tự lùi về tiếng Anh
-  (`crates/ui-egui/src/theme.rs`, `vietnamese_font()` trả `None` trên wasm32). Bản web đã được đặt
-  mặc định tiếng Việt; chỉ cần nhúng một phông là giao diện tự chuyển sang tiếng Việt (mục 4.5).
+- **Giao diện web hiện tiếng Việt**: bản web nhúng phông *Be Vietnam Pro* Regular (SIL OFL 1.1,
+  khoảng 130 KB, `assets/fonts/be-vietnam-pro/`) vì trình duyệt không cho đọc phông hệ thống và phông
+  mặc định của egui chỉ đến Latin Extended-A. Phông này dùng cho cả giao diện lẫn chữ tiếng Việt trong
+  bản vẽ (mục 4.5).
 - **Rào cản lớn nhất với người dùng Việt Nam: bản web hiện chưa mở/lưu được DWG** (chỉ DXF). Thư viện
   DWG `acadrust` bị tắt trên wasm32 trong `craft-dwg`, nhưng thử nghiệm cho thấy **acadrust biên dịch
   được sang wasm32** — nên có thể bật lại (xem mục 5.1).
@@ -115,19 +114,19 @@ chọn thư mục; dùng **OPFS/IndexedDB** cho autosave và danh sách tệp g�
 
 ### 4.5. Phông chữ và tiếng Việt
 
-- Trình duyệt không cho WebAssembly đọc phông hệ thống: bản web **chỉ có phông nét đơn của CADCraft**
-  và các phông được nhúng lúc build (tuỳ chọn `CRAFT_FONTS_DIR`, hiện chỉ nhúng phông Nhật/Ả Rập).
-- Phông nét đơn có các chữ Latin có dấu phổ biến nhưng **chưa có đủ ký tự riêng của tiếng Việt**
-  (ơ, ư, đ, ạ, ế…). Trên desktop, ký tự thiếu được lấy từ phông hệ thống (Arial, Tahoma…); **trên web
-  thì không có nguồn thay thế**, nên chữ tiếng Việt trong bản vẽ có thể bị thiếu dấu.
-- Hệ quả thứ hai, nặng hơn: **giao diện (menu, hộp thoại) cũng không hiện được tiếng Việt** trên web
-  vì lý do tương tự, nên đang lùi về tiếng Anh.
-- Giải pháp: nhúng một phông mã nguồn mở hỗ trợ đầy đủ tiếng Việt (ví dụ *Be Vietnam Pro* hoặc
-  *Noto Sans*, giấy phép SIL OFL) vào bản web làm phông dự phòng, và/hoặc bổ sung các glyph tiếng Việt
-  vào phông nét đơn (`crates/fonts/src/stroke.rs`). Cách làm gọn nhất: thêm phông vào cơ chế nhúng
-  `CRAFT_FONTS_DIR` (khai báo script `Latn`/tiếng Việt), rồi cho `vietnamese_font()`/`can_show("vi")`
-  trên wasm32 nhận phông nhúng đó — một phông dùng chung cho cả giao diện lẫn chữ trong bản vẽ.
-  Phông Be Vietnam Pro Regular khoảng 150–200 KB, không đáng kể so với kích thước `.wasm`.
+- Trình duyệt không cho WebAssembly đọc phông hệ thống: bản web chỉ có phông nét đơn của CADCraft,
+  phông mặc định của egui (chỉ đến Latin Extended-A) và các phông được nhúng lúc build.
+- Vì vậy bản web **luôn nhúng phông Be Vietnam Pro Regular** (SIL OFL 1.1, không sửa đổi, khoảng
+  130 KB; nguồn và mã SHA-256 ghi trong `ATTRIBUTION.md`). `crates/fonts/build.rs` đặt phông này đầu
+  bảng phông nhúng khi build cho wasm32, kể cả khi không có `CRAFT_FONTS_DIR`. Bản desktop không nhúng
+  phông này mà vẫn dùng phông hệ thống (Segoe UI, Arial…).
+- Giao diện tiếng Việt lấy phông này làm phông chính (`theme::embedded_vietnamese`), nên chữ trong
+  menu, hộp thoại đồng bộ một kiểu. Ở các ngôn ngữ khác phông này đứng sau các phông sẵn có, để mục
+  "Tiếng Việt" trong danh sách ngôn ngữ và tên lớp, tên bản vẽ có dấu vẫn hiện đúng.
+- Chữ tiếng Việt trong bản vẽ: phông nét đơn chưa có đủ ký tự riêng của tiếng Việt (ơ, ư, đ, ạ, ế…);
+  ký tự thiếu được lấy từ phông dự phòng, trên web chính là phông nhúng này.
+- Phông dùng chung cho các ứng dụng Craft thường đặt ở storytold/craft-fonts, nhưng kho đó chưa có phông
+  Latin nào đủ chữ tiếng Việt, nên bản tiếng Việt này để phông ngay trong kho.
 
 ### 4.6. Hiệu năng và đa luồng
 
@@ -201,7 +200,7 @@ Thêm `manifest.webmanifest` và service worker để "cài" bản web như ứn
 | Giai đoạn | Việc | Ước lượng |
 |---|---|---|
 | 1 | Bật GitHub Pages, chạy `web-pages.yml`, thử trên Chrome/Edge/Firefox/Safari; Việt hoá màn hình tải | 0,5 ngày |
-| 2 | **Nhúng phông tiếng Việt** (Be Vietnam Pro / Noto Sans) cho bản web: giao diện tiếng Việt + chữ có dấu trong bản vẽ | 1–2 ngày |
+| 2 | ~~Nhúng phông tiếng Việt cho bản web~~ (đã xong: Be Vietnam Pro, mục 4.5) | xong |
 | 3 | Bật DWG trên web qua acadrust (fork craft-libs), kiểm thử với bản vẽ DWG thực tế | 3–5 ngày |
 | 4 | File System Access API (ghi đè tệp), autosave vào OPFS, danh sách tệp gần đây | 3–5 ngày |
 | 5 | PWA (cài đặt, offline) | 1–2 ngày |

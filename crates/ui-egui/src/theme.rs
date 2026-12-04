@@ -397,6 +397,12 @@ fn language_fonts(language: &str) -> egui::FontDefinitions {
             added.push(("system-tamil".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes))));
         }
     }
+    // Tiếng Việt without a system font with its letters (the web build): the embedded face.
+    if vietnamese_font().is_none()
+        && let Some(face) = embedded_vietnamese()
+    {
+        add_vietnamese(&mut fonts, "embedded-vietnamese", std::sync::Arc::new(egui::FontData::from_static(face.bytes)), language == "vi");
+    }
     let embedded: Vec<_> = cadcraft_fonts::CRAFT_FONTS.iter().collect();
     added.extend(
         embedded_ui_faces(&embedded, language)
@@ -778,7 +784,6 @@ fn ui_font_choice(
 
 /// Whether `face` has every letter Vietnamese adds to Latin: the tone-marked vowels of Latin
 /// Extended Additional (U+1EA0–U+1EF9), and ơ, ư, đ.
-#[cfg(not(target_arch = "wasm32"))]
 fn covers_vietnamese(face: &cadcraft_fonts::ttf::Face) -> bool {
     ('\u{1ea0}'..='\u{1ef9}').chain(['ơ', 'Ơ', 'ư', 'Ư', 'đ', 'Đ']).all(|c| face.has_glyph(c))
 }
@@ -786,7 +791,8 @@ fn covers_vietnamese(face: &cadcraft_fonts::ttf::Face) -> bool {
 /// The system interface font the Vietnamese interface takes: the first installed one of
 /// [`system_ui_candidates`] (where [`install_fonts`] looks, its usual path or elsewhere) whose first face (the one egui uses) has every Vietnamese letter.
 /// Segoe UI, Arial, SF, DejaVu Sans and Noto Sans do; egui's bundled faces stop at Latin
-/// Extended-A, so without one the interface stays English (as the web build does). Checked once.
+/// Extended-A, so without one the interface takes [`embedded_vietnamese`] (the web build, which
+/// has no system fonts), or stays English. Checked once.
 pub fn vietnamese_font() -> Option<&'static std::path::Path> {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -808,17 +814,51 @@ pub fn vietnamese_font() -> Option<&'static std::path::Path> {
 
 /// Whether the interface in `language` shows the Vietnamese letters (Tiếng Việt in the language
 /// picker): the Vietnamese interface with [`vietnamese_font`], any other when the system interface
-/// font it loads is that one.
+/// font it loads is that one. Without such a system font, every interface loads
+/// [`embedded_vietnamese`] when the build has one.
 pub fn shows_vietnamese(language: &str) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    {
+    if let Some(v) = vietnamese_font() {
         let loaded = || ui_font_choice(installed(system_ui_candidates()), false, |_| true);
-        vietnamese_font().is_some_and(|v| language == "vi" || loaded().is_some_and(|p| p == v))
+        return language == "vi" || loaded().is_some_and(|p| p == v);
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = language;
-        false
+    let _ = language;
+    embedded_vietnamese().is_some()
+}
+
+/// The face this build embedded with every Vietnamese letter ([`vietnamese_face`] of the
+/// craft-fonts table): Be Vietnam Pro in the web build (`cadcraft-fonts`' `build.rs`). Native
+/// builds embed none of their own and take a system font ([`vietnamese_font`]). Checked once.
+pub fn embedded_vietnamese() -> Option<&'static cadcraft_fonts::CraftFont> {
+    static FOUND: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    let i = (*FOUND.get_or_init(|| vietnamese_face(cadcraft_fonts::CRAFT_FONTS)))?;
+    cadcraft_fonts::CRAFT_FONTS.get(i)
+}
+
+/// The index of the first Latin Regular face of `faces` with every Vietnamese letter.
+fn vietnamese_face(faces: &[cadcraft_fonts::CraftFont]) -> Option<usize> {
+    faces.iter().position(|f| {
+        f.style == "Regular"
+            && f.scripts.contains(&"Latn")
+            && cadcraft_fonts::ttf::faces(&std::sync::Arc::new(f.bytes.to_vec())).into_iter().next().is_some_and(|face| covers_vietnamese(&face))
+    })
+}
+
+/// Make `name` the Vietnamese face of `fonts`: the first Proportional face and the one after Hack
+/// in Monospace (Hack keeps the code look) when it `leads` (the Vietnamese interface), else a
+/// fallback after the faces already there, so other interfaces still show Tiếng Việt and names
+/// with Vietnamese letters.
+fn add_vietnamese(fonts: &mut egui::FontDefinitions, name: &str, data: std::sync::Arc<egui::FontData>, leads: bool) {
+    fonts.font_data.insert(name.into(), data);
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        if let Some(f) = fonts.families.get_mut(&family) {
+            let at = match (leads, &family) {
+                (false, _) => f.len(),
+                (true, FontFamily::Monospace) => f.iter().position(|n| n == "Hack").map_or(0, |i| i + 1),
+                (true, _) => 0,
+            };
+            f.insert(at, name.into());
+        }
     }
 }
 
@@ -1267,12 +1307,13 @@ pub fn shows_hangul(language: &str) -> bool {
 /// Whether the interface can show `language` without missing-glyph boxes: Chinese needs a font
 /// with its glyphs (installed, or the CJK face this build embedded from craft-fonts), Korean a
 /// font with Hangul, العربية an installed Arabic font or the embedded Arabic face, Tiếng Việt a
-/// system interface font with its tone-marked letters ([`vietnamese_font`]), ქართული the
+/// system interface font with its tone-marked letters ([`vietnamese_font`]) or the embedded one
+/// ([`embedded_vietnamese`]), ქართული the
 /// embedded Georgian face, தமிழ் an installed Tamil font ([`tamil_font`]) or the embedded Tamil face.
 pub fn can_show(language: &str) -> bool {
     match language {
         "ko" => shows_hangul("ko"),
-        "vi" => vietnamese_font().is_some(),
+        "vi" => vietnamese_font().is_some() || embedded_vietnamese().is_some(),
         "ar" => arabic_font().is_some() || embedded_script("Arab"),
         "he" => hebrew_font().is_some() || embedded_script("Hebr"),
         "ka" => embedded_script("Geor"),
@@ -1408,6 +1449,29 @@ mod tests {
 
     fn families<'a>(faces: &[&'a CraftFont]) -> Vec<&'a str> {
         faces.iter().map(|f| f.family).collect()
+    }
+
+    /// The web build's Vietnamese face is found by its letters, not its name, past a face without
+    /// them; it leads the Vietnamese interface (after Hack in Monospace) and only backs up others.
+    #[test]
+    fn the_embedded_vietnamese_face_leads_only_the_vietnamese_interface() {
+        static BE_VIETNAM_PRO: &[u8] = include_bytes!("../../../assets/fonts/be-vietnam-pro/BeVietnamPro-Regular.ttf");
+        let faces =
+            [face("No Letters", &["Latn"]), CraftFont { family: "Be Vietnam Pro", style: "Regular", scripts: &["Latn"], bytes: BE_VIETNAM_PRO }];
+        assert_eq!(super::vietnamese_face(&faces), Some(1));
+        assert_eq!(super::vietnamese_face(&faces[..1]), None);
+
+        let data = std::sync::Arc::new(egui::FontData::from_static(BE_VIETNAM_PRO));
+        let at = |fonts: &egui::FontDefinitions, family: egui::FontFamily, name: &str| fonts.families[&family].iter().position(|n| n == name);
+        let mut vi = egui::FontDefinitions::default();
+        super::add_vietnamese(&mut vi, "vi-face", data.clone(), true);
+        assert_eq!(at(&vi, egui::FontFamily::Proportional, "vi-face"), Some(0));
+        assert_eq!(at(&vi, egui::FontFamily::Monospace, "vi-face"), at(&vi, egui::FontFamily::Monospace, "Hack").map(|i| i + 1));
+        let mut other = egui::FontDefinitions::default();
+        super::add_vietnamese(&mut other, "vi-face", data, false);
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            assert_eq!(at(&other, family.clone(), "vi-face"), Some(other.families[&family].len() - 1));
+        }
     }
 
     /// Names' scripts: each script the interface may need a face for, once per name, and none

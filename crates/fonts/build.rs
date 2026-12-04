@@ -7,6 +7,11 @@
 //! `Thai` Regular faces (about 6.4 MB), to keep the web build within hosting limits (Cloudflare
 //! Pages: 25 MiB per file). The web build has no system fonts, so these are its only fallback for
 //! Japanese, Arabic-script, Georgian, Tamil and Thai text.
+//!
+//! On wasm32 it also embeds Be Vietnam Pro Regular from this repository
+//! (`assets/fonts/be-vietnam-pro/`, OFL-1.1, about 130 KB), first in the table, whether or not
+//! `CRAFT_FONTS_DIR` is set: the browser has no system font with the Vietnamese letters, and
+//! craft-fonts has no Latin face that carries them.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -15,6 +20,9 @@ fn main() {
     println!("cargo::rerun-if-env-changed=CRAFT_FONTS_DIR");
     println!("cargo::rerun-if-env-changed=CRAFT_FONTS_REQUIRED");
     let mut src = String::from("pub static CRAFT_FONTS: &[CraftFont] = &[\n");
+    if std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32") {
+        src.push_str(&vietnamese_face());
+    }
     if let Some(dir) = std::env::var_os("CRAFT_FONTS_DIR").filter(|d| !d.is_empty()).map(PathBuf::from) {
         match craft_fonts(&dir) {
             Ok(entries) => src.push_str(&entries),
@@ -30,6 +38,24 @@ fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("craft_fonts.rs");
     if let Err(e) = std::fs::write(&out, src) {
         println!("cargo::error=writing {}: {e}", out.display());
+    }
+}
+
+/// The web build's Vietnamese face (`assets/fonts/be-vietnam-pro/`, see ATTRIBUTION.md), as one
+/// `CraftFont { .. }` initialiser, or nothing (with a warning) when the file is missing.
+fn vietnamese_face() -> String {
+    let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let path = dir.join("../../assets/fonts/be-vietnam-pro/BeVietnamPro-Regular.ttf");
+    println!("cargo::rerun-if-changed={}", path.display());
+    match path.canonicalize() {
+        Ok(path) => format!(
+            "    CraftFont {{ family: \"Be Vietnam Pro\", style: \"Regular\", scripts: &[\"Latn\"], bytes: include_bytes!({:?}) }},\n",
+            path.display().to_string(),
+        ),
+        Err(e) => {
+            println!("cargo::warning=building the web app without its Vietnamese font: {}: {}", path.display(), one_line(&e.to_string()));
+            String::new()
+        }
     }
 }
 

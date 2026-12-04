@@ -9,7 +9,8 @@ artwork, fonts, hatch patterns, linetypes, templates or presets.** Every asset i
 CADCraft contributors or third-party material under an open licence (OSI open source, public domain
 / CC0, or Creative Commons that allows redistribution). Screenshots of Autodesk software are never
 committed. Font files are not added here: shared fonts live in
-[storytold/craft-fonts](https://github.com/storytold/craft-fonts), an optional build input. This
+[storytold/craft-fonts](https://github.com/storytold/craft-fonts), an optional build input. The one
+exception is the Vietnamese edition's web font (`assets/fonts/be-vietnam-pro/`, below). This
 Vietnamese edition does not ship the ArtCraft brand files (logos and marks): as
 `docs/brand/LICENSE-brand.txt` requires of a modified version, they were removed.
 
@@ -30,6 +31,8 @@ Generated-in-code assets are original and have no file to list:
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
 | `crates/ui-egui/src/i18n/zh_shared.tsv` | @V1dalTheAbidal | [craft-i18n #444](https://github.com/storytold/craft-i18n/pull/444), [pinned Simplified Chinese CADCraft catalog](https://github.com/storytold/craft-i18n/blob/9fa32aecf2759cd61bb216a958df68da619798f3/locales/zh-hans/cadcraft.tsv#L201) | MIT OR Apache-2.0 | Exact generated one-row projection for offline builds; AI-assisted, not native-speaker reviewed. |
+| `assets/fonts/be-vietnam-pro/BeVietnamPro-Regular.ttf` | The Be Vietnam Pro Project Authors (Lâm Bảo, Tony Le, ViệtAnh Nguyễn) | [google/fonts 8f363c2f ofl/bevietnampro](https://github.com/google/fonts/tree/8f363c2f457968a5b82a0b9f79ef333b6dcc9a23/ofl/bevietnampro) ([bettergui/BeVietnamPro](https://github.com/bettergui/BeVietnamPro)) | OFL-1.1 (`assets/fonts/be-vietnam-pro/OFL.txt`; no Reserved Font Name) | Unmodified. SHA-256 `cd1ef6e9d7db28ad5cdb88a65ccbe693870e60d340b791f349d248342b4fe4c3`. Embedded only in the web build (`crates/fonts/build.rs`): the browser has no system font with the Vietnamese letters and craft-fonts has no Latin face with them, so the Vietnamese interface and Vietnamese text in drawings use it there. |
+| `assets/fonts/be-vietnam-pro/OFL.txt` | The Be Vietnam Pro Project Authors | same as above | OFL-1.1 | Licence text that must accompany the font. |
 | `vendor/wgpu-hal/` | wgpu developers; Metal language probe by CADCraft contributors | [wgpu-hal 30.0.1](https://crates.io/crates/wgpu-hal/30.0.1) ([gfx-rs/wgpu 40f4a34e](https://github.com/gfx-rs/wgpu/tree/40f4a34ebaf56f9a046231f54125ad046239d3f3/wgpu-hal)), same patch as [storytold/craft-anything vendor/wgpu-hal](https://github.com/storytold/craft-anything/tree/6c7d1f07f9f33643714bd203e1e004f04481f28e/vendor/wgpu-hal) | MIT OR Apache-2.0 | Graphics dependency, patched in `src/metal/adapter.rs` only (#1631); see `vendor/wgpu-hal/CADCRAFT.md`. |
 | `licenses/jpeg-encoder-0.6.1/` | jpeg-encoder contributors and Independent JPEG Group | [jpeg-encoder 0.6.1](https://crates.io/crates/jpeg-encoder/0.6.1) | (MIT OR Apache-2.0) AND IJG | Dependency license and SIMD notices; source hashes in SOURCE.json. |
 | `licenses/dwg/acadrust-MPL-2.0.txt` | acadrust contributors | [acadrust 0.6.9](https://github.com/storytold/acadrust/blob/468b9d8e317755209020d5d3f2f1c8a76210c47f/LICENSE) | MPL-2.0 | DWG read/write dependency, used unmodified through craft-dwg. Full licence text is also in NOTICE. |
