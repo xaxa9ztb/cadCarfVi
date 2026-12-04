@@ -11,12 +11,47 @@ hằng tuần (hoặc chạy tay: **Actions ▸ Upstream watch (CADCraft gốc) 
 nhánh `main` của bản gốc và giữ **một issue** tên **"Cập nhật từ CADCraft gốc"** (nhãn `upstream`):
 
 - mỗi dòng là một thay đổi (một pull request đã merge, hoặc một commit), mới nhất ở trên, có link;
-- đánh dấu:
+- các thay đổi được **tự phân loại** (xem mục 1.1). **⚡ Hiệu năng** và **✨ Tính năng mới** hiện ở
+  đầu issue; các nhóm khác được thu gọn bên dưới (bấm để mở);
+- mỗi dòng còn được đánh dấu:
   - ✅ **không đụng file đã sửa**: thường lấy về dễ, không xung đột;
   - ⚠️ **đụng file bản tiếng Việt đã sửa** (kèm tên file): lấy về được nhưng có thể phải gộp tay;
   - 🔧 **hạ tầng CI/phát hành của bản gốc**: thường bỏ qua, vì repo này đã tắt các workflow đó;
 - cuối issue có 5 bản phát hành gần nhất của bản gốc;
 - các ô đã tick được giữ nguyên khi issue tự cập nhật tuần sau.
+
+### 1.1. Phân loại: chỉ lấy hiệu năng và tính năng mới
+
+Script `.github/scripts/upstream_watch.py` xếp mỗi thay đổi vào một nhóm, dựa vào:
+
+1. **Các file bị sửa**: chỉ sửa `.github/`, nightly, đóng gói → 🔧 CI; chỉ sửa `*.md`, `docs/` →
+   📝 Tài liệu; chỉ sửa `i18n/` → 🌐 Bản dịch; Dependabot, `bump` → ⬆️ Thư viện.
+2. **Tiền tố trong tiêu đề hoặc tên nhánh** theo quy ước của bản gốc: `perf:` → ⚡, `feat(…):` hoặc
+   nhánh `…/feat/…` → ✨, `fix:` → 🐛, `refactor:`/`test:` → ❓ Khác.
+3. **Từ khoá trong tiêu đề**:
+   - ⚡ Hiệu năng: *faster, performance, cache, allocation, quadratic/linear time, parallel, thread,
+     in the background, index, budget…*;
+   - ✨ Tính năng: *Add, Support, Implement, New, Expose, create…*, hoặc tiêu đề mô tả việc một
+     lệnh hay hộp thoại giờ làm được (kiểu viết thường gặp ở bản gốc);
+   - 🐛 Sửa lỗi: *fix, crash, wrong, no longer, keeps, preserve, lost, refuse…*.
+
+| Nhóm | Hiện trong issue | Gợi ý |
+|---|---|---|
+| ⚡ Hiệu năng | Đầu issue | Nên lấy; nhiều mục là "đọc tệp trong thời gian tuyến tính" (chống tệp độc hại làm treo máy) |
+| ✨ Tính năng mới | Đầu issue | Đọc mô tả, chọn tính năng người dùng Việt cần |
+| 🐛 Sửa lỗi | Thu gọn | Không theo dõi, nhưng nên lướt qua: lỗi mất dữ liệu khi lưu DXF/DWG đáng lấy |
+| 🌐 Bản dịch, 📝 Tài liệu | Thu gọn | Thường bỏ qua (trừ khi sửa bản dịch tiếng Việt) |
+| ⬆️ Thư viện | Thu gọn | Lấy khi một tính năng mới cần |
+| 🔧 CI, ❓ Khác | Thu gọn | Bỏ qua |
+
+**Phân loại là phỏng đoán theo câu chữ, có thể nhầm**. Các PR gộp nhiều thay đổi ("Land #…: …",
+"Stack …") thường chứa cả sửa lỗi lẫn tính năng. Luôn bấm link đọc trước khi tick.
+
+Đổi nhóm hiện ở đầu issue: **Actions ▸ Upstream watch ▸ Run workflow**, ô *Nhóm hiện ở đầu issue*,
+ví dụ `perf,feature,fix`. Muốn đổi mặc định cho lần chạy hằng tuần: sửa `'perf,feature'` trong
+`.github/workflows/upstream-watch.yml`. Xem thử tại máy:
+`python3 .github/scripts/upstream_watch.py --want perf,feature`
+(thêm `--base upstream/main~300` để xem cách phân loại 300 thay đổi gần nhất).
 
 Muốn nhận thông báo khi bản gốc ra phiên bản mới: vào https://github.com/storytold/cadcraft ▸
 **Watch ▸ Custom ▸ Releases ▸ Apply**.

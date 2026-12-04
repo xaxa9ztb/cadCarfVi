@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: "17 1 * * 1"   # 08:17 Monday, Vietnam time
   workflow_dispatch:
+    inputs:
+      want:
+        description: "Nhóm hiện ở đầu issue: perf, feature, fix, i18n, docs, deps, ci, other (cách nhau bằng dấu phẩy)"
+        type: string
+        default: perf,feature
 
 permissions:
   contents: read
@@ -33,7 +38,10 @@ jobs:
           git fetch --no-tags upstream main
 
       - name: Report
-        run: python3 .github/scripts/upstream_watch.py --upstream upstream/main > report.md
+        env:
+          # Performance and new features first; the other kinds are folded away in the issue.
+          WANT: ${{ inputs.want || 'perf,feature' }}
+        run: python3 .github/scripts/upstream_watch.py --upstream upstream/main --want "$WANT" > report.md
 
       - name: Upstream releases
         env:
