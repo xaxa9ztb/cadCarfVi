@@ -50,6 +50,8 @@ jobs:
       - name: Open or update the issue
         env:
           GH_TOKEN: ${{ github.token }}
+          # The checkout has an `upstream` remote: name this repository, or gh picks upstream's.
+          GH_REPO: ${{ github.repository }}
         run: |
           title="Cập nhật từ CADCraft gốc"
           gh label create upstream --color 0e8a16 --description "Thay đổi từ storytold/cadcraft" --force
