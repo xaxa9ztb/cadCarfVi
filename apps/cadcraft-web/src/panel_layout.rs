@@ -15,6 +15,7 @@ pub fn save(ui: &UiState) -> Result<String, String> {
         "docking": ui.docking,
         "showToolsets": ui.show_toolsets,
         "showPalettes": ui.show_palettes,
+        "showRibbon": ui.show_ribbon,
     })
     .to_string();
     if saved.len() > MAX_BYTES {
@@ -40,6 +41,10 @@ pub fn restore(ui: &mut UiState, saved: &str) -> Result<(), String> {
     ui.docking = workspace;
     ui.show_toolsets = tools;
     ui.show_palettes = palettes;
+    // Records saved before the ribbon existed keep the default.
+    if let Some(ribbon) = value.get("showRibbon").and_then(Value::as_bool) {
+        ui.show_ribbon = ribbon;
+    }
     Ok(())
 }
 
@@ -54,6 +59,7 @@ mod tests {
         let mut source = CadApp::new(Session::default(), Services::default());
         source.run("ui.dock", json!({"operation":"float","panel":"toolSets","rect":[120,90,340,410]})).unwrap();
         source.run("ui.dock", json!({"operation":"close","panel":"properties"})).unwrap();
+        source.ui.show_ribbon = true;
         let saved = save(&source.ui).unwrap();
         let mut destination = CadApp::new(Session::default(), Services::default());
         destination.session.start("line").unwrap();
@@ -62,6 +68,7 @@ mod tests {
         assert_eq!(destination.ui.docking, source.ui.docking);
         assert_eq!(destination.ui.show_toolsets, source.ui.show_toolsets);
         assert_eq!(destination.ui.show_palettes, source.ui.show_palettes);
+        assert!(destination.ui.show_ribbon, "the ribbon's visibility is kept");
         assert_eq!(destination.session.running.as_ref().map(|command| command.id.as_str()), Some("line"));
         assert_eq!(destination.session.doc().unwrap(), &before);
     }

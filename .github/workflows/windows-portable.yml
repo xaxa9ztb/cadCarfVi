@@ -63,4 +63,11 @@ jobs:
         run: |
           $tag = '${{ github.ref_name }}'
           $notes = "Windows x64. Portable: unzip and run cadcraft.exe (settings stay in CADCraftData beside it). Installer: the .msi. Not code-signed: Windows SmartScreen may ask to confirm (More info > Run anyway)."
-          gh release create $tag (Get-ChildItem dist/release/* -File | ForEach-Object FullName) --title "CADCraft $tag (Windows)" --notes $notes
+          $files = Get-ChildItem dist/release/* -File | ForEach-Object FullName
+          # A release made on the GitHub page (Releases > Draft a new release) already exists: add the files to it.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --title "CADCraft $tag (Windows)" --notes $notes
+          }

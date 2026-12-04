@@ -1,0 +1,217 @@
+# Phân tích kỹ thuật: chạy CADCraft trên nền web
+
+Tài liệu này đánh giá việc đưa CADCraft (bản tiếng Việt) lên trình duyệt: hiện trạng, kiến trúc, các
+giới hạn đã kiểm chứng, phương án triển khai và lộ trình đề xuất. Viết cho người phát triển và người
+quyết định triển khai.
+
+## 1. Kết luận nhanh
+
+- **CADCraft đã có sẵn bản web** (`apps/cadcraft-web`): cùng mã Rust với bản desktop, biên dịch sang
+  **WebAssembly**, vẽ bằng **WebGPU** (tự lùi về **WebGL2**). Chạy hoàn toàn trong trình duyệt,
+  **không cần máy chủ xử lý** — chỉ cần host tệp tĩnh (GitHub Pages, Cloudflare Pages, Netlify, nginx…).
+- Đã kiểm chứng trên repo này: bản web **biên dịch được** sau khi sửa một lỗi có sẵn từ bản gốc
+  (`apps/cadcraft-web/src/host.rs`: API `craft-web-host` đổi `name` thành `Option<String>`), đã build
+  bằng `trunk build --release` và **chạy thử trong Chromium** (WebGL2): mở bản vẽ mẫu, Ribbon,
+  Batch Publish, trình quản lý Block đều có.
+- **Giao diện web hiện vẫn hiện tiếng Anh**: giao diện tiếng Việt cần một phông có đủ chữ có dấu; bản
+  desktop lấy phông hệ thống (Segoe UI, Arial…), còn bản web không đọc được phông hệ thống và phông
+  mặc định của egui chỉ đến Latin Extended-A, nên ứng dụng tự lùi về tiếng Anh
+  (`crates/ui-egui/src/theme.rs`, `vietnamese_font()` trả `None` trên wasm32). Bản web đã được đặt
+  mặc định tiếng Việt; chỉ cần nhúng một phông là giao diện tự chuyển sang tiếng Việt (mục 4.5).
+- **Rào cản lớn nhất với người dùng Việt Nam: bản web hiện chưa mở/lưu được DWG** (chỉ DXF). Thư viện
+  DWG `acadrust` bị tắt trên wasm32 trong `craft-dwg`, nhưng thử nghiệm cho thấy **acadrust biên dịch
+  được sang wasm32** — nên có thể bật lại (xem mục 5.1).
+- Khuyến nghị: triển khai ngay bản web tĩnh qua GitHub Pages (workflow
+  [`web-pages.yml`](../.github/workflows/web-pages.yml) đã thêm sẵn), song song bổ sung DWG cho web và
+  phông tiếng Việt nhúng.
+
+## 2. Kiến trúc bản web
+
+```text
+Trình duyệt
+ └─ index.html  ──►  cadcraft-web-<hash>.js (glue wasm-bindgen)  ──►  cadcraft-web-<hash>_bg.wasm
+                                                                      │
+      ┌───────────────────────────────────────────────────────────────┘
+      ▼
+ eframe WebRunner (canvas #cadcraft_canvas)
+  ├─ ui-egui     giao diện (menu, Ribbon, palette, hộp thoại) — y hệt bản desktop
+  ├─ engine      lệnh, dòng lệnh, bắt điểm, undo
+  ├─ doc/geom    cơ sở dữ liệu bản vẽ, hình học
+  ├─ render      display list → wgpu (WebGPU / WebGL2) hoặc CPU (?cpu)
+  └─ io          DXF đọc/ghi, PDF/SVG/PNG xuất (DWG: chưa có trên web)
+```
+
+Kiến trúc phân tầng của CADCraft (không tầng nào dưới `ui-egui` biết đến egui, chỉ `apps/*` biết nền
+tảng) là lý do bản web dùng lại gần như 100% mã. Phần riêng cho web chỉ khoảng 1.100 dòng trong
+`apps/cadcraft-web/src`:
+
+| Tệp | Vai trò |
+|---|---|
+| `main.rs` | Khởi động eframe trên canvas, chọn backend (`?webgl`, `?cpu`), nạp thiết lập từ `localStorage`, mặc định tiếng Việt + Ribbon ở lần truy cập đầu |
+| `upload.rs` | File ▸ Open và kéo-thả: dùng `<input type=file>` của trình duyệt, đọc tệp bất đồng bộ |
+| `download.rs` | Save/Save As/Export: tạo Blob và tải xuống qua trình duyệt |
+| `host.rs` | Chế độ nhúng: trang chủ quản lý tệp qua `postMessage` (iframe) hoặc `CustomEvent` (cùng trang) |
+| `api.rs` | `window.cadcraft`: gọi mọi lệnh từ JavaScript (`execute`, `docInspect`, `screenshot`…) |
+| `file_providers.rs` | Cho phép một trang chủ tin cậy cung cấp "lưu trữ đám mây" riêng (tắt mặc định) |
+| `panel_layout.rs` | Lưu bố cục palette và trạng thái Ribbon vào `localStorage` |
+
+## 3. Cách build và chạy
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install trunk --locked            # hoặc tải bản dựng sẵn từ github.com/trunk-rs/trunk/releases
+cd apps/cadcraft-web
+trunk serve                             # phát triển: http://127.0.0.1:8771/
+trunk build --release                   # sản phẩm: dist/web/ (index.html, .js, .wasm)
+```
+
+Đóng gói ZIP site tĩnh: `packaging/web/package.sh`. Tham số URL hữu ích: `?sample` (mở bản vẽ mẫu),
+`?webgl` (ép WebGL2), `?cpu` (vẽ bằng CPU, tương thích nhất).
+
+## 4. Đánh giá theo từng khía cạnh
+
+### 4.1. Đồ hoạ (GPU)
+
+| Backend | Điều kiện | Ghi chú |
+|---|---|---|
+| WebGPU | Chrome/Edge ≥ 113, Safari ≥ 26, Firefox ≥ 141 (Windows); bắt buộc HTTPS hoặc `localhost` | Nhanh nhất |
+| WebGL2 | Hầu hết trình duyệt từ 2017 | Tự lùi khi không có WebGPU; ép bằng `?webgl` |
+| CPU (`?cpu`) | Mọi trình duyệt có canvas | Chậm với bản vẽ lớn |
+
+Giới hạn đã biết: WebRunner của eframe **không có stencil buffer**, nên viewport bị cắt (clipped) của
+layout được vẽ trong display list của layout thay vì cắt bằng stencil — đúng hình, chỉ kém hiệu năng hơn.
+
+### 4.2. Kích thước tải và thời gian khởi động
+
+- Đo thực tế bản build trong repo này: tệp `.wasm` **≈ 49 MB**, nén gzip -9 còn **≈ 18,5 MB**
+  (Brotli nhỏ hơn thêm khoảng 15–25%). Con số 13 MB / 5 MB trong `packaging/web/README.md` là của các
+  phiên bản cũ hơn. Đây là mức nặng cho lần tải đầu trên mạng di động.
+  Tệp có hash trong tên nên cache vĩnh viễn được; lần truy cập sau gần như tức thì.
+- Đề xuất: bật Brotli trên host, `Cache-Control: immutable` cho `.wasm/.js` (đã có mẫu trong
+  `packaging/web/_headers`), và màn hình "Đang tải…" bằng tiếng Việt (hiện là
+  `Loading CADCraft…` trong `apps/cadcraft-web/index.html`).
+
+### 4.3. Truy cập tệp
+
+| Thao tác | Bản desktop | Bản web |
+|---|---|---|
+| Mở | Hộp thoại hệ thống, đường dẫn | `<input type=file>`, kéo-thả; giới hạn **256 MB** mỗi tệp (`CadApp::MAX_OPEN_BYTES`) |
+| Lưu | Ghi đè tệp | **Tải xuống** (Downloads) — mỗi lần lưu là một tệp mới |
+| Xref, ảnh chèn, phông theo đường dẫn | Có | Không (trình duyệt không truy cập đường dẫn) |
+| Autosave | Thư mục thiết lập | Không có (chỉ thiết lập giao diện lưu ở `localStorage`) |
+| Batch Publish nhiều PDF | Ghi nhiều tệp vào một thư mục | Mỗi PDF là một lượt tải xuống; nên dùng chế độ **gộp một PDF** |
+
+Hướng cải thiện: dùng **File System Access API** (Chrome/Edge) để mở-lưu-ghi đè trực tiếp và cho phép
+chọn thư mục; dùng **OPFS/IndexedDB** cho autosave và danh sách tệp gần đây.
+
+### 4.4. Định dạng DWG — rào cản chính
+
+- `craft-dwg` (thư viện của craft-libs) tắt `acadrust` khi build wasm32 (`no_dwg_bridge`), nên bản web
+  chỉ đọc/ghi **DXF**. Người dùng Việt Nam chủ yếu trao đổi **DWG**, nên đây là điểm cần giải quyết
+  trước khi đưa bản web cho người dùng cuối.
+- Kiểm chứng trong phiên làm việc này: `cargo check --target wasm32-unknown-unknown` với `acadrust`
+  (đúng revision `468b9d8` mà CADCraft dùng) **thành công**. Phụ thuộc của nó (nom, flate2,
+  encoding_rs, indexmap…) đều là Rust thuần.
+
+### 4.5. Phông chữ và tiếng Việt
+
+- Trình duyệt không cho WebAssembly đọc phông hệ thống: bản web **chỉ có phông nét đơn của CADCraft**
+  và các phông được nhúng lúc build (tuỳ chọn `CRAFT_FONTS_DIR`, hiện chỉ nhúng phông Nhật/Ả Rập).
+- Phông nét đơn có các chữ Latin có dấu phổ biến nhưng **chưa có đủ ký tự riêng của tiếng Việt**
+  (ơ, ư, đ, ạ, ế…). Trên desktop, ký tự thiếu được lấy từ phông hệ thống (Arial, Tahoma…); **trên web
+  thì không có nguồn thay thế**, nên chữ tiếng Việt trong bản vẽ có thể bị thiếu dấu.
+- Hệ quả thứ hai, nặng hơn: **giao diện (menu, hộp thoại) cũng không hiện được tiếng Việt** trên web
+  vì lý do tương tự, nên đang lùi về tiếng Anh.
+- Giải pháp: nhúng một phông mã nguồn mở hỗ trợ đầy đủ tiếng Việt (ví dụ *Be Vietnam Pro* hoặc
+  *Noto Sans*, giấy phép SIL OFL) vào bản web làm phông dự phòng, và/hoặc bổ sung các glyph tiếng Việt
+  vào phông nét đơn (`crates/fonts/src/stroke.rs`). Cách làm gọn nhất: thêm phông vào cơ chế nhúng
+  `CRAFT_FONTS_DIR` (khai báo script `Latn`/tiếng Việt), rồi cho `vietnamese_font()`/`can_show("vi")`
+  trên wasm32 nhận phông nhúng đó — một phông dùng chung cho cả giao diện lẫn chữ trong bản vẽ.
+  Phông Be Vietnam Pro Regular khoảng 150–200 KB, không đáng kể so với kích thước `.wasm`.
+
+### 4.6. Hiệu năng và đa luồng
+
+- Bản web chạy **một luồng**: phần dựng lại display list chạy nền trên desktop
+  (`crates/ui-egui/src/canvas/rebuild.rs`) không dùng trên wasm, nên bản vẽ rất lớn (hàng trăm nghìn
+  đối tượng) sẽ giật khi mở hoặc zoom lần đầu.
+- Hiện không dùng `SharedArrayBuffer`, nên **không cần** header COOP/COEP — host đơn giản hơn. Nếu sau
+  này bật đa luồng (wasm threads / Web Worker), cần thêm hai header đó và kiểm tra lại việc nhúng iframe.
+
+### 4.7. Tính năng không có trên web
+
+Kiểm tra cập nhật (không cần: web luôn là bản mới nhất), agent qua MCP/kênh điều khiển TCP (thay bằng
+`window.cadcraft` trong trang), máy in hệ thống (dùng PDF), đọc phông hệ thống, xref theo đường dẫn.
+
+### 4.8. Bảo mật và quyền riêng tư
+
+- Bản vẽ **không rời máy người dùng**: mọi xử lý diễn ra trong trình duyệt, không có máy chủ nhận dữ
+  liệu. Đây là điểm mạnh khi làm việc với bản vẽ của khách hàng.
+- Tệp mở vào được coi là dữ liệu không tin cậy (giới hạn kích thước, làm sạch tên tệp).
+- Chế độ nhúng cùng trang (`data-host="page"`) cho mọi script trên trang điều khiển ứng dụng — chỉ dùng
+  trên trang mình kiểm soát.
+
+## 5. Phương án triển khai
+
+### 5.1. Phương án A — Site tĩnh (khuyến nghị, làm ngay)
+
+1. Bật **Settings ▸ Pages ▸ Build and deployment ▸ Source: GitHub Actions** cho repo.
+2. Chạy **Actions ▸ Web build (GitHub Pages) ▸ Run workflow** (hoặc đẩy tag `v*`).
+3. Truy cập `https://xaxa9ztb.github.io/cadCarfVi/` (thêm `?sample` để xem bản vẽ mẫu).
+
+Chi phí: miễn phí; GitHub Pages tự phục vụ `.wasm` đúng MIME và có nén gzip. Có thể chuyển sang
+Cloudflare Pages/Netlify (dùng `packaging/web/_headers`) hoặc máy chủ nội bộ (mẫu nginx trong
+`packaging/web/README.md`) nếu cần tên miền riêng hoặc chạy trong mạng LAN công ty.
+
+### 5.2. Bật DWG cho web (ưu tiên cao)
+
+| Cách | Mô tả | Ưu | Nhược |
+|---|---|---|---|
+| **1. acadrust trong wasm** (khuyến nghị) | Fork `craft-libs`, bỏ điều kiện `no_dwg_bridge` cho wasm32 trong `craft-dwg`, trỏ `Cargo.toml` tới fork | Dữ liệu không rời máy; không tốn máy chủ | Tăng kích thước `.wasm`; cần kiểm thử chỗ dùng `std::time`/`std::fs` khi chạy |
+| 2. Máy chủ chuyển đổi | Dịch vụ nhỏ chạy `cadcraft-cli convert x.dwg x.dxf` (và ngược lại); web gửi tệp lên, nhận DXF | Làm nhanh, không đụng craft-libs | Tệp rời máy người dùng; tốn chi phí máy chủ; cần xác thực |
+
+### 5.3. Phương án B — Ứng dụng web có tài khoản và lưu trữ đám mây (dài hạn)
+
+Khi cần "mở bản vẽ ở mọi nơi", chia sẻ trong nhóm:
+
+```text
+Trình duyệt (CADCraft wasm)  ◄── window.cadcraftFileProviders ──►  Trang chủ (JS/TS)
+                                                                    │  HTTPS + đăng nhập
+                                                                    ▼
+                                                     Backend (Rust Axum / Node) + S3/MinIO + PostgreSQL
+                                                     ├─ xác thực, phân quyền theo dự án
+                                                     ├─ lưu phiên bản bản vẽ
+                                                     └─ (tuỳ chọn) chuyển đổi DWG, xuất PDF hàng loạt
+```
+
+CADCraft đã có sẵn giao thức **file providers** (`docs/web-file-providers.md`) cho đúng mục đích này:
+trang chủ đăng ký nhà cung cấp lưu trữ, CADCraft hiện danh sách tệp trong Home/File và gửi lại bytes khi
+lưu. Backend phải tự xác thực và phân quyền — giao thức chỉ tách định danh, **không phải** cơ chế xác thực.
+
+Ngoài ra có thể nhúng CADCraft vào hệ thống sẵn có (cổng dự án, phần mềm quản lý hồ sơ) bằng
+`<iframe src=".../?host=parent">` và các thông điệp `cadcraft:open/save/dirty`
+(`packaging/web/README.md`).
+
+### 5.4. Ứng dụng cài được (PWA) — tuỳ chọn
+
+Thêm `manifest.webmanifest` và service worker để "cài" bản web như ứng dụng, chạy offline sau lần tải
+đầu. Phù hợp cho máy cấu hình yếu hoặc không được cài phần mềm.
+
+## 6. Lộ trình đề xuất
+
+| Giai đoạn | Việc | Ước lượng |
+|---|---|---|
+| 1 | Bật GitHub Pages, chạy `web-pages.yml`, thử trên Chrome/Edge/Firefox/Safari; Việt hoá màn hình tải | 0,5 ngày |
+| 2 | **Nhúng phông tiếng Việt** (Be Vietnam Pro / Noto Sans) cho bản web: giao diện tiếng Việt + chữ có dấu trong bản vẽ | 1–2 ngày |
+| 3 | Bật DWG trên web qua acadrust (fork craft-libs), kiểm thử với bản vẽ DWG thực tế | 3–5 ngày |
+| 4 | File System Access API (ghi đè tệp), autosave vào OPFS, danh sách tệp gần đây | 3–5 ngày |
+| 5 | PWA (cài đặt, offline) | 1–2 ngày |
+| 6 | (Tuỳ nhu cầu) Backend tài khoản + lưu trữ qua file providers | 2–4 tuần |
+
+## 7. Rủi ro
+
+- **Hiệu năng bản vẽ lớn** do chạy một luồng — cần đo với bản vẽ DWG thực tế của người dùng.
+- **Driver/trình duyệt**: WebGPU còn mới trên một số máy; giữ đường lùi WebGL2 và `?cpu`.
+- **Phụ thuộc thượng nguồn**: `craft-libs`, `egui` (fork của storytold) được ghim theo revision; khi
+  cập nhật từ bản gốc cần build lại bản web (`cargo check --target wasm32-unknown-unknown -p cadcraft-web`)
+  — lỗi `host.rs` ở trên là ví dụ API thay đổi làm hỏng bản web mà CI của repo này không phát hiện.
+  Nên thêm bước build wasm vào CI riêng của repo.

@@ -14,6 +14,9 @@
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.cadcraft.png")),
     accent: Some([0x3e, 0xa6, 0xe8]),
+    // This Vietnamese build updates from its own releases, never from the upstream ones
+    // (which would replace it with the English build without the Vietnamese changes).
+    repo: "xaxa9ztb/cadCarfVi",
     ..craft_update::suite::CADCRAFT
 };
 
