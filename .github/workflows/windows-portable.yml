@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Rust toolchain
         shell: pwsh
@@ -49,7 +49,7 @@ jobs:
           DIST: ${{ github.workspace }}\dist\release
         run: pwsh packaging/windows/package.ps1 -Arch x64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cadcraft-windows-x64
           path: dist/release/*
