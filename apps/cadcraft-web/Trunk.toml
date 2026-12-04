@@ -8,3 +8,15 @@ filehash = true
 [serve]
 addresses = ["127.0.0.1"]
 port = 8771
+
+# The loading screen's progress bar (loader.mjs) divides by the .wasm size trunk writes into
+# index.html, but trunk takes that size before wasm-opt shrinks the file. Write the final size.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["-c", "w=$(ls \"$TRUNK_STAGING_DIR\"/*_bg.wasm) && n=$(($(wc -c < \"$w\"))) && sed -i.bak -E \"s/(__trunkInitializer\\(init, '[^']*_bg\\.wasm', )[0-9]+/\\1$n/\" \"$TRUNK_STAGING_DIR/index.html\" && rm \"$TRUNK_STAGING_DIR/index.html.bak\""]
+
+# No sh on a plain Windows shell: the bar then runs on trunk's estimate and fills early.
+[hooks.windows]
+command = "cmd"
+command_arguments = ["/c", "rem"]

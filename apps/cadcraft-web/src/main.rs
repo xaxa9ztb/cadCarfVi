@@ -291,7 +291,13 @@ mod web {
                 match result {
                     Ok(()) => el.remove(),
                     Err(e) => {
-                        el.set_inner_html(&format!("<p>CADVie failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>"))
+                        // The loading screen in index.html is Vietnamese, so its error is too.
+                        // Plain text: the browser's error message is not markup.
+                        let message = cadcraft_ui_egui::i18n::with_language("vi", || {
+                            let failed = cadcraft_ui_egui::i18n::format("The app failed to start: {error}", &[("error", format!("{e:?}"))]);
+                            format!("{failed}\n{}", cadcraft_ui_egui::i18n::t("A browser with WebGPU or WebGL2 is required."))
+                        });
+                        el.set_text_content(Some(&message));
                     }
                 }
             }

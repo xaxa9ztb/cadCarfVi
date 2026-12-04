@@ -7,7 +7,8 @@ static site in `cadcraft-web-<version>/`:
 |---|---|
 | `index.html` | The page. It loads everything through relative URLs. |
 | `cadcraft-web-<hash>.js` | wasm-bindgen glue (generated, ES module) |
-| `cadcraft-web-<hash>_bg.wasm` | The app, about 13 MB, or 5 MB with compression |
+| `cadcraft-web-<hash>_bg.wasm` | The app, about 37 MB: 15 MB with gzip, 11 MB with Brotli |
+| `loader-<hash>.mjs` | The loading screen's progress bar |
 | `_headers`, `.htaccess` | Sample header rules for Netlify/Cloudflare Pages and Apache |
 
 There is no server-side code. Upload the folder's contents anywhere that serves static files.
@@ -24,8 +25,8 @@ hash, so they can be cached forever. Only `index.html` needs revalidation.
 - **MIME type:** serve `.wasm` as `application/wasm`. Browsers refuse to stream-compile it under
   any other type, and the app then loads slowly or not at all. Serve `.js` as `text/javascript`.
   Most hosts already do both. For nginx, check that `mime.types` has `application/wasm wasm;`.
-- **Compression:** turn on gzip or Brotli for `.wasm`, `.js` and `.html`. That takes the
-  download from about 13 MB to about 5 MB. You can also precompress (`brotli -k *.wasm`) and let
+- **Compression:** turn on gzip or Brotli for `.wasm`, `.js` and `.html`. Brotli takes the
+  download from about 37 MB to about 11 MB (gzip: about 15 MB). You can also precompress (`brotli -k *.wasm`) and let
   the server send `Content-Encoding: br`.
 - **Caching:** `Cache-Control: public, max-age=31536000, immutable` on the hashed `.wasm` and
   `.js` files, and `no-cache` on `index.html`.
@@ -40,10 +41,10 @@ nginx example:
 
 ```nginx
 location /cadcraft/ {
-    types { application/wasm wasm; text/javascript js; text/html html; }
+    types { application/wasm wasm; text/javascript js mjs; text/html html; }
     gzip on;
     gzip_types application/wasm text/javascript text/html;
-    location ~* \.(wasm|js)$ { add_header Cache-Control "public, max-age=31536000, immutable"; }
+    location ~* \.(wasm|m?js)$ { add_header Cache-Control "public, max-age=31536000, immutable"; }
     location ~* index\.html$ { add_header Cache-Control "no-cache"; }
 }
 ```

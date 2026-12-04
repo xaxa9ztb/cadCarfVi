@@ -82,13 +82,37 @@ layout được vẽ trong display list của layout thay vì cắt bằng stenc
 
 ### 4.2. Kích thước tải và thời gian khởi động
 
-- Đo thực tế bản build trong repo này: tệp `.wasm` **≈ 49 MB**, nén gzip -9 còn **≈ 18,5 MB**
-  (Brotli nhỏ hơn thêm khoảng 15–25%). Con số 13 MB / 5 MB trong `packaging/web/README.md` là của các
-  phiên bản cũ hơn. Đây là mức nặng cho lần tải đầu trên mạng di động.
-  Tệp có hash trong tên nên cache vĩnh viễn được; lần truy cập sau gần như tức thì.
-- Đề xuất: bật Brotli trên host, `Cache-Control: immutable` cho `.wasm/.js` (đã có mẫu trong
-  `packaging/web/_headers`), và màn hình "Đang tải…" bằng tiếng Việt (hiện là
-  `Loading CADCraft…` trong `apps/cadcraft-web/index.html`).
+Số đo ngày 2026-12-04 (`trunk build --release`, trunk 0.22.2, wasm-opt `-Oz`, trên máy 4 nhân;
+cột gzip là `gzip -9`, cột Brotli là mức 11):
+
+| Bản build | `.wasm` | gzip | Brotli | Thời gian build |
+|---|---|---|---|---|
+| Trước đây: profile `release` (opt-level 3, thin LTO, 16 codegen unit), chưa có DWG | 49,1 MB | 18,6 MB | 12,8 MB | 15 phút |
+| Trước đây: profile `release`, có DWG (mục 4.4) | 57,0 MB | 21,0 MB | | |
+| **Hiện tại: profile `web-release`** (opt-level `s`, LTO đầy đủ, 1 codegen unit), có DWG | **37,0 MB** | **15,4 MB** | **11,2 MB** | 14 phút |
+| Đã thử, chưa có DWG: `web-release` | 32,1 MB | 13,8 MB | 10,1 MB | 16 phút |
+| Đã thử, chưa có DWG: `web-release` với opt-level `z` | 28,1 MB | 12,1 MB | 9,1 MB | 16 phút |
+
+- `apps/cadcraft-web/index.html` chọn profile bằng `data-cargo-profile="web-release"` (định nghĩa ở
+  `Cargo.toml` gốc). Bản desktop vẫn dùng `release`, không đổi.
+- Không chọn `z`: nhỏ hơn thêm khoảng 12% khi nén, nhưng trong thử nghiệm (Chromium, 20 lần `regen`
+  trên bản vẽ mẫu) chậm hơn khoảng 15%. Tải về chỉ một lần rồi trình duyệt giữ trong cache, còn tốc độ
+  vẽ thì dùng suốt buổi làm việc.
+- Phần lớn tệp là mã (khoảng 41 MB trước khi tối ưu); dữ liệu nhúng (bảng dịch, phông, thư viện) chỉ
+  khoảng 8 MB, nên bỏ bớt dữ liệu không giảm được nhiều.
+
+**Nơi đăng và nén.** GitHub Pages nén `.wasm` bằng gzip (có `content-encoding: gzip`) nhưng không có
+Brotli, và không cho đặt header (cache chỉ `max-age=600`, sau đó trình duyệt hỏi lại máy chủ, không tải
+lại nếu tệp chưa đổi). Tự kiểm tra: DevTools ▸ Network ▸ chọn tệp `.wasm` ▸ xem `Content-Encoding`
+và cột Size (đã truyền / thực tế). Nếu chuyển sang **Cloudflare Pages** (miễn phí, không giới hạn băng
+thông), Brotli giảm thêm khoảng 27% so với gzip (15,4 → 11,2 MB) và `packaging/web/_headers` cho cache
+vĩnh viễn tệp có hash. Đây là khuyến nghị, chưa cấu hình: cần tài khoản Cloudflare của chủ repo.
+
+**Màn hình chờ.** `index.html` hiện "Đang tải CADVie…" với thanh tiến trình và số MB đã tải
+(`apps/cadcraft-web/loader.mjs`, dùng hook `data-initializer` của trunk), rồi "Đã tải xong, đang khởi
+động…" trong lúc trình duyệt biên dịch. Lỗi tải hoặc lỗi khởi động cũng hiện bằng tiếng Việt. trunk ghi
+kích thước `.wasm` vào trang trước khi chạy wasm-opt, nên `Trunk.toml` có hook `post_build` ghi lại kích
+thước thật (cần `sh`; build bằng trunk trên Windows không có `sh` thì thanh tiến trình đầy sớm hơn thực tế).
 
 ### 4.3. Truy cập tệp
 
@@ -226,7 +250,7 @@ mở được khi offline.
 
 - Trang `index.html` lấy mạng trước (bản deploy mới hiện ở lần mở sau), mất mạng thì dùng bản đã lưu.
 - Tệp `.wasm`/`.js` có mã băm trong tên: lấy bộ nhớ đệm trước. Khi có trang mới, tệp của bản build cũ
-  bị xoá khỏi bộ nhớ đệm, chỉ giữ một bản (khoảng 49 MB).
+  bị xoá khỏi bộ nhớ đệm, chỉ giữ một bản (khoảng 37 MB).
 - Service worker chỉ lưu tệp của chính trang web. Nó không đụng tới bản vẽ, IndexedDB hay OPFS.
 - Đây là chỗ duy nhất có JavaScript viết tay (service worker bắt buộc là script), ngoại lệ có chủ ý
   với quy tắc "chỉ Rust" của AGENTS.md.

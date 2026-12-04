@@ -127,6 +127,15 @@ lto = "thin"
 codegen-units = 16
 debug = 0
 
+# The web build (apps/cadcraft-web/index.html picks it with data-cargo-profile): every byte of the
+# .wasm is downloaded before the app starts, so it trades build time for size. Desktop builds keep
+# `release`. docs/web-vi.md has the measurements.
+[profile.web-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
 # PDF backends for craft-pdf: pinned to the same reviewed craft-libs revision as craft-pdf itself
 # (Cargo ignores dependency-local patches).
 # The DWG bridge with acadrust built for the web too (upstream leaves it out on wasm32); see
