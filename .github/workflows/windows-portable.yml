@@ -78,7 +78,7 @@ jobs:
       - name: Checksums
         shell: bash
         working-directory: dist/release
-        run: sha256sum *.msi *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: sha256sum -- *.msi *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         with:
