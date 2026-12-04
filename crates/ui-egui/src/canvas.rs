@@ -410,7 +410,11 @@ fn two_finger_view(app: &mut CadApp, nav: &Navigation<'_>, center: Pos2, moved: 
         && let Ok(st) = app.session.state_mut()
     {
         let view = st.view();
-        st.set_view_quiet(cadcraft_engine::View { center: view.center - nav.xf.screen_delta_to_world(moved), height: view.height, twist: view.twist });
+        st.set_view_quiet(cadcraft_engine::View {
+            center: view.center - nav.xf.screen_delta_to_world(moved),
+            height: view.height,
+            twist: view.twist,
+        });
     }
     if zoom.is_finite() && zoom > 0.0 && (zoom - 1.0).abs() > 1e-4 {
         // The pan above moved the view: measure the point under the fingers in the moved view.
