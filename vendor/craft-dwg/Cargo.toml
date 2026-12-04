@@ -1,0 +1,20 @@
+[package]
+name = "craft-dwg"
+description = "Bounded DWG↔DXF byte bridge with an optional child-process worker"
+# storytold/craft-libs crates/dwg at 8678a11602697e0f2e39440dd3df2dc5d7d9a93e, patched in by the
+# workspace so the web build gets the bridge too (see CADCRAFT.md).
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/storytold/craft-libs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# acadrust is used unmodified. It is left out on aarch64 FreeBSD, where 0.6.6 did not compile
+# (hakanaktt/acadrust#224, fixed in 0.6.8); building it there again is a change of its own.
+# Unlike upstream it is built for wasm32 too: the web build reads and writes DWG in the page.
+[target.'cfg(not(all(target_os = "freebsd", target_arch = "aarch64")))'.dependencies]
+acadrust = { git = "https://github.com/storytold/acadrust.git", rev = "468b9d8e317755209020d5d3f2f1c8a76210c47f" }
+log = "0.4"

@@ -1508,7 +1508,6 @@ dependencies = [
 [[package]]
 name = "craft-dwg"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=8678a11602697e0f2e39440dd3df2dc5d7d9a93e#8678a11602697e0f2e39440dd3df2dc5d7d9a93e"
 dependencies = [
  "acadrust",
  "log",

@@ -17,12 +17,12 @@ quyết định triển khai.
   khoảng 130 KB, `assets/fonts/be-vietnam-pro/`) vì trình duyệt không cho đọc phông hệ thống và phông
   mặc định của egui chỉ đến Latin Extended-A. Phông này dùng cho cả giao diện lẫn chữ tiếng Việt trong
   bản vẽ (mục 4.5).
-- **Rào cản lớn nhất với người dùng Việt Nam: bản web hiện chưa mở/lưu được DWG** (chỉ DXF). Thư viện
-  DWG `acadrust` bị tắt trên wasm32 trong `craft-dwg`, nhưng thử nghiệm cho thấy **acadrust biên dịch
-  được sang wasm32** — nên có thể bật lại (xem mục 5.1).
+- **Bản web mở và lưu được DWG** (2000 đến 2018) ngay trong trình duyệt, tệp không rời máy người dùng.
+  `craft-dwg` được sao vào `vendor/craft-dwg` và bật `acadrust` cho wasm32 (mục 4.4). Đổi lại tệp
+  `.wasm` nặng thêm khoảng 7,9 MB (2,4 MB khi nén gzip).
 - Khuyến nghị: triển khai ngay bản web tĩnh qua GitHub Pages (workflow
-  [`web-pages.yml`](../.github/workflows/web-pages.yml) đã thêm sẵn), song song bổ sung DWG cho web và
-  phông tiếng Việt nhúng.
+  [`web-pages.yml`](../.github/workflows/web-pages.yml) đã thêm sẵn), (DWG và phông tiếng Việt cho web đã
+  xong).
 
 ## 2. Kiến trúc bản web
 
@@ -37,7 +37,7 @@ Trình duyệt
   ├─ engine      lệnh, dòng lệnh, bắt điểm, undo
   ├─ doc/geom    cơ sở dữ liệu bản vẽ, hình học
   ├─ render      display list → wgpu (WebGPU / WebGL2) hoặc CPU (?cpu)
-  └─ io          DXF đọc/ghi, PDF/SVG/PNG xuất (DWG: chưa có trên web)
+  └─ io          DXF đọc/ghi, PDF/SVG/PNG xuất (DWG: đọc/ghi ngay trong trang)
 ```
 
 Kiến trúc phân tầng của CADCraft (không tầng nào dưới `ui-egui` biết đến egui, chỉ `apps/*` biết nền
@@ -105,14 +105,31 @@ layout được vẽ trong display list của layout thay vì cắt bằng stenc
 Mã nằm ở `apps/cadcraft-web/src/browser_files.rs` (API trình duyệt) và `keep.rs` (quy tắc, có test).
 Không chạy khi trang khác nhúng CADCraft (`?host=parent`, `data-host="page"`): trang đó tự lưu tệp.
 
-### 4.4. Định dạng DWG — rào cản chính
+### 4.4. Định dạng DWG trên web (đã bật)
 
-- `craft-dwg` (thư viện của craft-libs) tắt `acadrust` khi build wasm32 (`no_dwg_bridge`), nên bản web
-  chỉ đọc/ghi **DXF**. Người dùng Việt Nam chủ yếu trao đổi **DWG**, nên đây là điểm cần giải quyết
-  trước khi đưa bản web cho người dùng cuối.
-- Kiểm chứng trong phiên làm việc này: `cargo check --target wasm32-unknown-unknown` với `acadrust`
-  (đúng revision `468b9d8` mà CADCraft dùng) **thành công**. Phụ thuộc của nó (nom, flate2,
-  encoding_rs, indexmap…) đều là Rust thuần.
+- Thư viện gốc `craft-dwg` (craft-libs `8678a11`) tắt `acadrust` khi build wasm32 (`no_dwg_bridge`),
+  nên trước đây bản web báo "DWG files can't be opened in the web build yet; save as DXF".
+- Nay workspace dùng bản sao `vendor/craft-dwg` qua `[patch."https://github.com/storytold/craft-libs"]`:
+  `acadrust` (đúng revision `468b9d8`, không sửa) được build cho wasm32. Mã nguồn chuyển đổi giữ
+  nguyên; chỉ `Cargo.toml` và `build.rs` đổi (xem `vendor/craft-dwg/CADCRAFT.md`). Khi craft-libs bật
+  DWG cho web thì bỏ bản sao này.
+- `acadrust` không gọi `std::fs` hay `std::time` trên đường đọc/ghi DWG: nó dùng `web-time` cho đồng hồ
+  và nhận bytes thay vì đường dẫn, nên không phải sửa gì thêm khi chạy.
+- **Đã thử trong Chromium** (bản build release, qua `window.cadcraft`): mở DWG thật bản 2004 (1,5 MB),
+  2010, 2013, 2018 (có dimension, hatch, multileader, block thuộc tính), lưu lại thành DWG; bản vẽ có
+  chữ "Bản vẽ mặt bằng tầng 1" lưu ra DWG 2004/2010/2013/2018 rồi mở lại vẫn đủ dấu. Tệp DWG lưu từ web
+  **giống hệt từng byte** tệp bản desktop lưu từ cùng bản vẽ, và bản desktop mở lại được.
+- **Kích thước** (build release, sau `wasm-bindgen` và `wasm-opt -Oz` như Trunk):
+
+  | | Trước | Sau | Tăng |
+  |---|---|---|---|
+  | `.wasm` | 49,1 MB | 57,0 MB | +7,9 MB |
+  | `.wasm` nén gzip -9 | 18,6 MB | 21,0 MB | +2,4 MB |
+
+- **Giới hạn:** bản desktop chạy bộ giải mã DWG trong một tiến trình con, nên tệp DWG hỏng chỉ làm hỏng
+  lần mở đó. Trình duyệt không tạo được tiến trình con, nên bản web chạy ngay trong trang. Giới hạn kích
+  thước tệp vẫn áp dụng, nhưng một tệp DWG hỏng làm bộ giải mã panic hoặc hết bộ nhớ sẽ làm **cả trang
+  dừng** (bản web không bắt được panic). Hãy lưu các bản vẽ đang mở trước khi mở DWG không rõ nguồn.
 
 ### 4.5. Phông chữ và tiếng Việt
 
@@ -171,7 +188,7 @@ Chi phí: miễn phí; GitHub Pages tự phục vụ `.wasm` đúng MIME và có
 Cloudflare Pages/Netlify (dùng `packaging/web/_headers`) hoặc máy chủ nội bộ (mẫu nginx trong
 `packaging/web/README.md`) nếu cần tên miền riêng hoặc chạy trong mạng LAN công ty.
 
-### 5.2. Bật DWG cho web (ưu tiên cao)
+### 5.2. Bật DWG cho web (đã làm theo cách 1, xem mục 4.4)
 
 | Cách | Mô tả | Ưu | Nhược |
 |---|---|---|---|
@@ -233,7 +250,7 @@ mở được khi offline.
 |---|---|---|
 | 1 | Bật GitHub Pages, chạy `web-pages.yml`, thử trên Chrome/Edge/Firefox/Safari; Việt hoá màn hình tải | 0,5 ngày |
 | 2 | ~~Nhúng phông tiếng Việt cho bản web~~ (đã xong: Be Vietnam Pro, mục 4.5) | xong |
-| 3 | Bật DWG trên web qua acadrust (fork craft-libs), kiểm thử với bản vẽ DWG thực tế | 3–5 ngày |
+| 3 | ~~Bật DWG trên web qua acadrust~~ (đã xong: `vendor/craft-dwg`, mục 4.4) | xong |
 | 4 | File System Access API (ghi đè tệp), autosave vào OPFS, danh sách tệp gần đây | 3–5 ngày |
 | 5 | PWA (cài đặt, offline) | 1–2 ngày |
 | 6 | (Tuỳ nhu cầu) Backend tài khoản + lưu trữ qua file providers | 2–4 tuần |

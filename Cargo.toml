@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
 # Patched third-party crates under [patch.crates-io], not ours to lint or test.
-exclude = ["vendor/wgpu-hal"]
+exclude = ["vendor/wgpu-hal", "vendor/craft-dwg"]
 # default-members
 
 [workspace.package]
@@ -129,6 +129,11 @@ debug = 0
 
 # PDF backends for craft-pdf: pinned to the same reviewed craft-libs revision as craft-pdf itself
 # (Cargo ignores dependency-local patches).
+# The DWG bridge with acadrust built for the web too (upstream leaves it out on wasm32); see
+# vendor/craft-dwg/CADCRAFT.md.
+[patch."https://github.com/storytold/craft-libs"]
+craft-dwg = { path = "vendor/craft-dwg" }
+
 [patch.crates-io]
 krilla = { version = "=0.8.2", git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
