@@ -126,3 +126,33 @@ fn the_language_button_switches_between_vietnamese_and_english() {
     harness.run_steps(5);
     assert_eq!(harness.state().language(), "en", "pressed again it switches back to English");
 }
+
+#[test]
+fn the_options_menu_adds_a_command_from_the_list_and_removes_it() {
+    let mut harness = harness();
+    harness.get_by_label("Draw options").click();
+    harness.run_steps(5);
+    harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Add a command").click();
+    harness.run_steps(2);
+    harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Add a command").type_text("distance");
+    harness.run_steps(5);
+    harness.get_by_label_contains("(dist)").click();
+    harness.run_steps(5);
+    assert_eq!(
+        harness.state().ui.added_tools,
+        vec![cadcraft_ui_egui::palettes::AddedTool { group: "Draw".into(), command: "dist".into() }],
+        "the added command is kept in the UI state"
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(5);
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::Button, "Distance").is_some(), "the command shows in its category");
+
+    harness.get_by_label("Draw options").click();
+    harness.run_steps(5);
+    harness.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Distance").click();
+    harness.run_steps(5);
+    assert!(harness.state().ui.added_tools.is_empty(), "unticking an added command removes it");
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(5);
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::Button, "Distance").is_none(), "removed, it leaves the category");
+}
