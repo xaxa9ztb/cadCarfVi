@@ -14,7 +14,8 @@
 
 ## What CADVie adds
 
-- Vietnamese interface by default on the desktop build (**Edit ▸ Interface Language** to switch).
+- Vietnamese interface by default, on the desktop and the web build (which embeds Be Vietnam Pro).
+- A vertical tool strip with Export to PDF and a Vietnamese/English switch.
 - A tabbed Ribbon (**Window ▸ Ribbon**).
 - `PUBLISH`: choose Model and layouts, then one multi-page PDF or one PDF per layout.
 - `BLOCKMANAGER` (`BMANAGER`): browse, edit, insert, select, delete, purge and write out blocks.

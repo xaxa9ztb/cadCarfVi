@@ -48,7 +48,8 @@ So với CADCraft, CADVie thêm những phần sau:
 
 | Phần | Mô tả |
 |---|---|
-| **Giao diện tiếng Việt mặc định** | Lần chạy đầu tiên dùng tiếng Việt (bản desktop; bản web cần nhúng phông, xem [docs/web-vi.md](docs/web-vi.md)). Đổi ngôn ngữ ở **Sửa ▸ Ngôn ngữ giao diện**. |
+| **Giao diện tiếng Việt mặc định** | Lần chạy đầu tiên dùng tiếng Việt, cả bản desktop lẫn bản web (bản web kèm phông Be Vietnam Pro). Đổi ngôn ngữ ở **Sửa ▸ Ngôn ngữ giao diện** hoặc nút Việt/Anh trên thanh công cụ dọc. |
+| **Thanh công cụ dọc** | Các nhóm công cụ xếp dọc, có sẵn nút xuất PDF và nút đổi Việt/Anh. |
 | **Thanh Ribbon** | Các tab *Trang chủ, Chèn, Ghi chú, Tham số, Góc nhìn, Đầu ra*, chia nhóm công cụ. Bật/tắt ở **Cửa sổ ▸ Ribbon**. |
 | **In hàng loạt ra PDF** (`PUBLISH`) | Chọn Model và từng layout, rồi **gộp thành một PDF nhiều trang** hoặc **mỗi layout một PDF**. |
 | **Trình quản lý Block** (`BLOCKMANAGER`, viết tắt `BMANAGER`) | Xem block kèm hình xem trước và số lần chèn; sửa tên, mô tả, điểm gốc, đơn vị; sửa, chèn, chọn, xoá, purge, tạo mới, ghi ra file. |
