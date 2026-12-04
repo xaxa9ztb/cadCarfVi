@@ -75,6 +75,7 @@ pub mod parametric;
 pub mod plotstyles;
 pub mod publishdlg;
 pub mod quick;
+pub mod ribbon;
 pub mod save_changed;
 pub mod save_loss;
 pub mod shortcut_menus;
@@ -114,6 +115,10 @@ pub struct UiState {
 
     pub interface_language: i18n::Preference,
     pub show_toolsets: bool,
+    /// The ribbon of tabbed tool panels under the tool bar ([`ribbon`]).
+    pub show_ribbon: bool,
+    /// The ribbon tab shown, by its English name.
+    pub ribbon_tab: String,
     pub show_palettes: bool,
     pub show_toolbar: bool,
     pub show_file_tabs: bool,
@@ -216,6 +221,8 @@ impl Default for UiState {
 
             interface_language: i18n::Preference::default(),
             show_toolsets: true,
+            show_ribbon: false,
+            ribbon_tab: "Home".into(),
             show_palettes: true,
             show_toolbar: true,
             show_file_tabs: true,
@@ -1331,6 +1338,9 @@ impl CadApp {
         chrome::title_and_toolbar(self, ui);
         if self.ui.in_window_menu {
             menus::menu_bar(self, ui);
+        }
+        if self.ui.show_ribbon && !self.session.docs.is_empty() && !self.ui.start_tab {
+            ribbon::show(self, ui);
         }
         if self.ui.show_status_bar {
             chrome::status_bar(self, ui);
