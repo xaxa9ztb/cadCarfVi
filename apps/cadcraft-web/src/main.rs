@@ -20,6 +20,8 @@ mod file_providers;
 mod font_store;
 #[cfg(target_arch = "wasm32")]
 mod host;
+#[cfg(target_arch = "wasm32")]
+mod pwa;
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod panel_layout;
@@ -168,6 +170,7 @@ mod web {
             }
             None => cadcraft_engine::cmd::file::set_deliver(crate::download::download),
         }
+        crate::pwa::register(bridge.is_some());
         let app_bridge = bridge.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
@@ -187,11 +190,15 @@ mod web {
                         let session = if app_bridge.is_some() { Session::empty() } else { Session::new() };
                         let control = crate::api::install(cc.egui_ctx.clone());
                         let mut app = CadApp::new(session, services()).with_control(control);
-                        // The first visit: Vietnamese, with the ribbon instead of the Tool Sets. The
-                        // saved preferences and panel layout below replace these on later visits.
+                        // The first visit: Vietnamese, with the ribbon and the Tool Sets (Export to PDF
+                        // heads them). The saved preferences and panel layout below replace these on
+                        // later visits.
                         app.ui.interface_language = cadcraft_ui_egui::i18n::Preference::Vietnamese;
                         app.ui.show_ribbon = true;
-                        app.ui.show_toolsets = false;
+                        app.ui.show_toolsets = true;
+                        // A tablet or phone: touch mode (larger controls, the touch bar, the
+                        // compact layout) from the first frame, not only after the first touch.
+                        app.touch.seen = crate::pwa::coarse_pointer();
                         // The provider capability is independent of the parent and same-document host modes.
                         // Avoid two hosts competing for the same Save command.
                         if app_bridge.is_none() {
@@ -252,7 +259,7 @@ mod web {
                 match result {
                     Ok(()) => el.remove(),
                     Err(e) => {
-                        el.set_inner_html(&format!("<p>CADCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>"))
+                        el.set_inner_html(&format!("<p>CADVie failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>"))
                     }
                 }
             }
@@ -272,8 +279,8 @@ fn wants_cpu(query: &str) -> bool {
 #[cfg(any(target_arch = "wasm32", test))]
 fn document_title(name: Option<&str>, dirty: bool) -> String {
     match name.filter(|n| !n.trim().is_empty()) {
-        Some(name) => format!("{name}{} — CADCraft", if dirty { " •" } else { "" }),
-        None => "CADCraft".to_string(),
+        Some(name) => format!("{name}{} — CADVie", if dirty { " •" } else { "" }),
+        None => "CADVie".to_string(),
     }
 }
 
@@ -338,12 +345,12 @@ mod tests {
     /// bullet; a blank or missing name leaves the app name alone and never shows a bullet.
     #[test]
     fn viewport_title_names_the_document_and_marks_unsaved_changes() {
-        assert_eq!(document_title(Some("drawing.dwg"), false), "drawing.dwg — CADCraft");
-        assert_eq!(document_title(Some("drawing.dwg"), true), "drawing.dwg • — CADCraft");
-        assert_eq!(document_title(Some("Drawing1"), false), "Drawing1 — CADCraft");
-        assert_eq!(document_title(None, false), "CADCraft");
-        assert_eq!(document_title(None, true), "CADCraft");
-        assert_eq!(document_title(Some("   "), true), "CADCraft");
+        assert_eq!(document_title(Some("drawing.dwg"), false), "drawing.dwg — CADVie");
+        assert_eq!(document_title(Some("drawing.dwg"), true), "drawing.dwg • — CADVie");
+        assert_eq!(document_title(Some("Drawing1"), false), "Drawing1 — CADVie");
+        assert_eq!(document_title(None, false), "CADVie");
+        assert_eq!(document_title(None, true), "CADVie");
+        assert_eq!(document_title(Some("   "), true), "CADVie");
     }
 
     /// Guards the change signal: a title is sent on open, rename, dirty change and close, but
@@ -351,17 +358,17 @@ mod tests {
     #[test]
     fn viewport_title_follows_open_rename_and_dirty_changes_only() {
         let mut sent = None;
-        assert_eq!(title_to_send(&mut sent, Some("drawing.dwg"), false).as_deref(), Some("drawing.dwg — CADCraft"));
+        assert_eq!(title_to_send(&mut sent, Some("drawing.dwg"), false).as_deref(), Some("drawing.dwg — CADVie"));
         // The page already has it: send nothing.
         assert_eq!(title_to_send(&mut sent, Some("drawing.dwg"), false), None);
         // Unsaved changes add the bullet.
-        assert_eq!(title_to_send(&mut sent, Some("drawing.dwg"), true).as_deref(), Some("drawing.dwg • — CADCraft"));
+        assert_eq!(title_to_send(&mut sent, Some("drawing.dwg"), true).as_deref(), Some("drawing.dwg • — CADVie"));
         // A rename shows the new name.
-        assert_eq!(title_to_send(&mut sent, Some("plan.dwg"), true).as_deref(), Some("plan.dwg • — CADCraft"));
+        assert_eq!(title_to_send(&mut sent, Some("plan.dwg"), true).as_deref(), Some("plan.dwg • — CADVie"));
         // Saving clears it again.
-        assert_eq!(title_to_send(&mut sent, Some("plan.dwg"), false).as_deref(), Some("plan.dwg — CADCraft"));
+        assert_eq!(title_to_send(&mut sent, Some("plan.dwg"), false).as_deref(), Some("plan.dwg — CADVie"));
         // Closing the last drawing leaves the app name only.
-        assert_eq!(title_to_send(&mut sent, None, false).as_deref(), Some("CADCraft"));
+        assert_eq!(title_to_send(&mut sent, None, false).as_deref(), Some("CADVie"));
         assert_eq!(title_to_send(&mut sent, None, false), None);
     }
 
@@ -379,6 +386,6 @@ mod tests {
         assert!(push_title(&mut sent, Some("drawing.dwg"), true, |title| written.push(title.to_owned())));
         // Closing the drawing writes the app name.
         assert!(push_title(&mut sent, None, false, |title| written.push(title.to_owned())));
-        assert_eq!(written, ["drawing.dwg — CADCraft", "drawing.dwg • — CADCraft", "CADCraft"]);
+        assert_eq!(written, ["drawing.dwg — CADVie", "drawing.dwg • — CADVie", "CADVie"]);
     }
 }

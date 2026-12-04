@@ -82,7 +82,7 @@ pub fn install_headless(ctx: &egui::Context) {
 /// Who CADCraft is to the framework's dock and dialogs (the update dialogs show its name and icon).
 pub(crate) fn host() -> Arc<Host> {
     Arc::new(
-        Host::builder(AppInfo { id: "cadcraft", name: "CADCraft", version: env!("CARGO_PKG_VERSION") })
+        Host::builder(AppInfo { id: "cadcraft", name: "CADVie", version: env!("CARGO_PKG_VERSION") })
             .icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.cadcraft.png"))
             .build(),
     )
@@ -145,7 +145,7 @@ impl CadApp {
             egui::Theme::Light => craft_theme::Mode::Light,
             egui::Theme::Dark => craft_theme::Mode::Dark,
         };
-        let root = RootEnv::new().mode(mode).scale(Scale::new(self.options.interface_scale));
+        let root = RootEnv::new().mode(mode).scale(Scale::new(self.shown_interface_scale()));
         let app_modal = crate::docking::native_input_blocked(self, ctx).then_some(ViewportId::ROOT);
         FrameInput::new(root).commands(CommandInput::new().overrides(command_overrides())).host(Arc::clone(&self.framework_host)).app_modal(app_modal)
     }

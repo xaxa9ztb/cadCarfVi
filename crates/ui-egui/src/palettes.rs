@@ -26,7 +26,12 @@ pub const DRAFTING: &[(&str, &[Tool], &[Tool])] = &[
     // gear moves it or hides its tools.
     (
         "Export",
-        &[(Icon::ExportPdf, "exportpdf", "Export to PDF..."), (Icon::Plot, "plot", "Print"), (Icon::Language, LANGUAGE_SWITCH, "Language")],
+        &[
+            (Icon::ExportPdf, "exportpdf", "Export to PDF..."),
+            (Icon::Plot, "plot", "Print"),
+            (Icon::Publish, "publish", "Batch Publish"),
+            (Icon::Language, LANGUAGE_SWITCH, "Language"),
+        ],
         &[],
     ),
     (
@@ -179,6 +184,87 @@ pub fn move_group(order: &mut Vec<String>, groups: &'static [Group], name: &str,
     *order = names;
 }
 
+/// A command the user added to a Tool Sets category from the command list (each category's gear
+/// menu adds and removes them). Kept in [`crate::UiState::added_tools`].
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AddedTool {
+    /// The category, by its English name.
+    pub group: String,
+    /// The command id.
+    pub command: String,
+}
+
+/// The English label of a command, engine or UI-only.
+pub fn command_label(id: &str) -> Option<&'static str> {
+    cadcraft_engine::find_command(id)
+        .map(|c| c.label)
+        .or_else(|| crate::menus::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| c.1))
+        .filter(|l| !l.is_empty())
+}
+
+/// `id` as the registry spells it, if an engine or UI-only command has it.
+fn known_id(id: &str) -> Option<&'static str> {
+    cadcraft_engine::find_command(id).map(|c| c.id).or_else(|| crate::menus::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| c.0))
+}
+
+/// The icon a command has elsewhere in the Tool Sets, if any.
+fn known_icon(id: &str) -> Option<Icon> {
+    DRAFTING.iter().chain(MODELING).flat_map(|(_, large, small)| large.iter().chain(small.iter())).find(|(_, c, _)| *c == id).map(|(i, _, _)| *i)
+}
+
+/// Commands from the menus whose words start with every word of `query` (case and Vietnamese marks
+/// ignored, in the language shown, in English or as the command id), at most `limit` of them: whole
+/// words of the label shown first, then words it starts, then English and id matches, each in label order.
+pub fn command_matches(query: &str, limit: usize) -> Vec<(&'static str, &'static str)> {
+    let words: Vec<String> = query.split_whitespace().map(fold).collect();
+    // 0: every word is a whole word of `text`, 1: every word starts one, none: no match.
+    let rank = |text: &str| {
+        let folded = fold(text);
+        let tokens: Vec<&str> = folded.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).collect();
+        if words.iter().all(|w| tokens.iter().any(|t| t == w)) {
+            Some(0)
+        } else {
+            words.iter().all(|w| tokens.iter().any(|t| t.starts_with(w.as_str()))).then_some(1)
+        }
+    };
+    let mut all: Vec<(u8, &'static str, &'static str)> = cadcraft_engine::command_specs()
+        .iter()
+        .filter(|c| !c.menu.is_empty())
+        .map(|c| (c.id, c.label))
+        .chain(crate::menus::UI_COMMANDS.iter().filter(|c| !c.2.is_empty()).map(|c| (c.0, c.1)))
+        .filter(|(_, label)| !label.is_empty())
+        .filter_map(|(id, label)| {
+            // Matches in the label shown come before matches in English or the id.
+            let order = rank(crate::i18n::t(label)).or_else(|| rank(&format!("{id} {label}")).map(|r| r + 2))?;
+            Some((order, id, label))
+        })
+        .collect();
+    all.sort_by_key(|(later, _, label)| (*later, fold(crate::i18n::t(label))));
+    let mut out: Vec<(&'static str, &'static str)> = Vec::new();
+    for (_, id, label) in all {
+        if !out.iter().any(|(i, _)| *i == id) {
+            out.push((id, label));
+        }
+    }
+    out.truncate(limit);
+    out
+}
+
+/// `text` lowercased with the Vietnamese tone and vowel marks taken off (and đ as d), so a search
+/// typed without them still finds "Đo" or "Đường tròn".
+fn fold(text: &str) -> String {
+    const GROUPS: [(&str, char); 7] = [
+        ("àáảãạăằắẳẵặâầấẩẫậ", 'a'),
+        ("èéẻẽẹêềếểễệ", 'e'),
+        ("ìíỉĩị", 'i'),
+        ("òóỏõọôồốổỗộơờớởỡợ", 'o'),
+        ("ùúủũụưừứửữự", 'u'),
+        ("ỳýỷỹỵ", 'y'),
+        ("đ", 'd'),
+    ];
+    text.chars().flat_map(char::to_lowercase).map(|c| GROUPS.iter().find(|(from, _)| from.contains(c)).map_or(c, |(_, to)| *to)).collect()
+}
+
 fn command_known(id: &str) -> bool {
     cadcraft_engine::find_command(id).is_some() || crate::menus::is_ui_command(id)
 }
@@ -220,12 +306,14 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
             app.ui.show_toolsets = false;
         }
         let body = Rect::from_min_max(pos2(r.left(), r.top() + tab_h), r.max);
-        let mut clicked: Option<&'static str> = None;
+        let mut clicked: Option<String> = None;
         let mut toggle_group = None;
         let mut tool_visible: Option<(String, bool)> = None;
         let mut restore: Vec<String> = Vec::new();
         let mut moved: Option<(&'static str, isize)> = None;
         let mut reset = false;
+        // (category, command, add or remove)
+        let mut edit_added: Option<(String, String, bool)> = None;
         let switch_to = language_switch_target(app.language());
         let tab_groups: &'static [Group] = if app.ui.toolset_tab == "Drafting" { DRAFTING } else { MODELING };
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
@@ -261,16 +349,44 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                         toggle_group = Some(name.to_string());
                     }
                     let hidden = |cmd: &str| app.ui.hidden_tools.iter().any(|h| h == cmd);
+                    // Added commands this build knows (a saved one it doesn't is left out, not lost).
+                    let added: Vec<&'static str> =
+                        app.ui.added_tools.iter().filter(|t| t.group == *name).filter_map(|t| known_id(&t.command)).collect();
                     egui::Popup::from_toggle_button_response(&gresp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                         ui.label(crate::tl!("Show in Tool Sets"));
                         for (_, cmd, tip) in large.iter().chain(small.iter()) {
                             let mut shown = !hidden(cmd);
-                            if ui.checkbox(&mut shown, *tip).changed() {
+                            if ui.checkbox(&mut shown, crate::i18n::t(tip)).changed() {
                                 tool_visible = Some((cmd.to_string(), shown));
+                            }
+                        }
+                        for cmd in &added {
+                            let mut shown = true;
+                            if ui.checkbox(&mut shown, crate::i18n::t(command_label(cmd).unwrap_or(cmd))).changed() && !shown {
+                                edit_added = Some((name.to_string(), cmd.to_string(), false));
                             }
                         }
                         if ui.selectable_label(false, crate::tl!("Show All")).clicked() {
                             restore = large.iter().chain(small.iter()).map(|(_, cmd, _)| cmd.to_string()).collect();
+                        }
+                        ui.separator();
+                        let heading = ui.label(crate::tl!("Add a command"));
+                        let search_id = ui.make_persistent_id(("ts_add_search", name));
+                        let mut query: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
+                        let field = egui::TextEdit::singleline(&mut query).hint_text(crate::tl!("Search commands")).desired_width(200.0);
+                        if ui.add(field).labelled_by(heading.id).changed() {
+                            ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
+                        }
+                        if !query.trim().is_empty() {
+                            egui::ScrollArea::vertical().id_salt(("ts_add_list", name)).max_height(180.0).show(ui, |ui| {
+                                for (id, label) in command_matches(&query, 40) {
+                                    let present = large.iter().chain(small.iter()).any(|(_, c, _)| *c == id) || added.contains(&id);
+                                    let text = format!("{}  ({id})", crate::i18n::t(label));
+                                    if ui.add_enabled(!present, egui::Button::new(text).frame(false)).clicked() {
+                                        edit_added = Some((name.to_string(), id.to_string(), true));
+                                    }
+                                }
+                            });
                         }
                         ui.separator();
                         if ui.add_enabled(index > 0, egui::Button::new(crate::tl!("Move Up")).frame(false)).clicked() {
@@ -303,7 +419,7 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                                     };
                                     ui.add_enabled_ui(command_known(cmd), |ui| {
                                         if icons::button(ui, *icon, 40.0, tip, false).clicked() {
-                                            clicked = Some(cmd);
+                                            clicked = Some(cmd.to_string());
                                         }
                                     });
                                 }
@@ -319,9 +435,27 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                                 for (icon, cmd, tip) in row.iter() {
                                     ui.add_enabled_ui(command_known(cmd), |ui| {
                                         if icons::button(ui, *icon, 23.0, tip, false).clicked() {
-                                            clicked = Some(cmd);
+                                            clicked = Some(cmd.to_string());
                                         }
                                     });
+                                }
+                            });
+                        }
+                        // Commands the user added: their Tool Sets icon where they have one, else their name.
+                        if !added.is_empty() {
+                            ui.add_space(2.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add_space(8.0);
+                                ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                                for cmd in &added {
+                                    let label = command_label(cmd).unwrap_or(cmd);
+                                    let resp = match known_icon(cmd) {
+                                        Some(icon) => icons::button(ui, icon, 23.0, label, false),
+                                        None => ui.add(egui::Button::new(egui::RichText::new(crate::i18n::t(label)).size(11.5)).frame(false)),
+                                    };
+                                    if resp.clicked() {
+                                        clicked = Some(cmd.to_string());
+                                    }
                                 }
                             });
                         }
@@ -349,6 +483,7 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
             app.ui.toolset_order.clear();
             app.ui.hidden_tools.clear();
             app.ui.collapsed_groups.clear();
+            app.ui.added_tools.clear();
         }
         if let Some(g) = toggle_group {
             if let Some(i) = app.ui.collapsed_groups.iter().position(|x| *x == g) {
@@ -357,7 +492,15 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                 app.ui.collapsed_groups.push(g);
             }
         }
+        if let Some((group, command, add)) = edit_added {
+            let tool = AddedTool { group, command };
+            app.ui.added_tools.retain(|t| *t != tool);
+            if add {
+                app.ui.added_tools.push(tool);
+            }
+        }
         if let Some(c) = clicked {
+            let c = c.as_str();
             app.cmd.buffer.clear();
             if c == LANGUAGE_SWITCH {
                 let _ = app.run(LANGUAGE_SWITCH, json!({"lang": switch_to.code()}));
@@ -374,7 +517,12 @@ pub const MODELING: &[(&str, &[Tool], &[Tool])] = &[
     // gear moves it or hides its tools.
     (
         "Export",
-        &[(Icon::ExportPdf, "exportpdf", "Export to PDF..."), (Icon::Plot, "plot", "Print"), (Icon::Language, LANGUAGE_SWITCH, "Language")],
+        &[
+            (Icon::ExportPdf, "exportpdf", "Export to PDF..."),
+            (Icon::Plot, "plot", "Print"),
+            (Icon::Publish, "publish", "Batch Publish"),
+            (Icon::Language, LANGUAGE_SWITCH, "Language"),
+        ],
         &[],
     ),
     (
@@ -2150,5 +2298,17 @@ mod tests {
         assert_eq!(rows.remove(0).0, "0", "the combo above the list shows the current layer");
         let order: Vec<&str> = rows.iter().map(|(t, _)| t.as_str()).collect();
         assert_eq!(order, names, "the list runs from top to bottom by name");
+    }
+}
+
+#[cfg(test)]
+mod tool_search_tests {
+    /// A Vietnamese user types without accents; the command list still finds the accented label.
+    #[test]
+    fn a_search_without_vietnamese_marks_finds_accented_labels() {
+        crate::i18n::with_language("vi", || {
+            let found: Vec<&str> = super::command_matches("duong tron", 40).into_iter().map(|(id, _)| id).collect();
+            assert!(found.contains(&"circle"), "{found:?}");
+        });
     }
 }

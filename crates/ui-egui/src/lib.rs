@@ -84,6 +84,7 @@ pub mod save_loss;
 pub mod shortcut_menus;
 pub mod theme;
 pub mod title_bar;
+pub mod touch;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_ui;
 pub mod viewcube;
@@ -143,6 +144,8 @@ pub struct UiState {
     /// The Tool Sets categories in the order the user put them (English names; each category's
     /// gear moves it). Categories it leaves out follow in their built-in order.
     pub toolset_order: Vec<String>,
+    /// Commands the user added to Tool Sets categories from the command list.
+    pub added_tools: Vec<palettes::AddedTool>,
     pub properties_all: bool,
     /// Show an in-window menu bar (platforms without a native menu bar, or on request).
     pub in_window_menu: bool,
@@ -156,6 +159,11 @@ pub struct UiState {
     /// Animation effects (dialog and menu fades, smoothed scrolling): "system" (follow the OS
     /// setting), "on" or "off".
     pub animations: animation::AnimationPref,
+    /// Touch mode (a larger interface, the touch bar, long press and two-finger pan): "auto" (on
+    /// once a touch screen is seen), "on" or "off" ([`touch`]).
+    pub touch: touch::TouchPref,
+    /// Whether the compact touch layout has been set up once ([`touch::compact_layout`]).
+    pub touch_layout_applied: bool,
     /// The format Save As suggests: "dxf" or "dwg", for new drawings and opened files alike.
     pub save_format: SaveFormat,
     /// The version ("2000" … "2018") Save As and Export write DXF and DWG files in, for every
@@ -241,6 +249,7 @@ impl Default for UiState {
             collapsed_groups: Vec::new(),
             hidden_tools: Vec::new(),
             toolset_order: Vec::new(),
+            added_tools: Vec::new(),
             properties_all: true,
             in_window_menu: !cfg!(target_os = "macos"),
             start_tab: false,
@@ -249,6 +258,8 @@ impl Default for UiState {
             shortcuts: keys::UserKeys::new(),
             theme: theme::ThemePref::default(),
             animations: animation::AnimationPref::default(),
+            touch: touch::TouchPref::default(),
+            touch_layout_applied: false,
             save_format: SaveFormat::default(),
             save_version: SaveVersion::default().year().to_string(),
             recent_files: Vec::new(),
@@ -332,6 +343,9 @@ pub struct CadApp {
     /// Whether the operating system shows animations, as the host reads it; `None` when the OS
     /// states nothing or the host cannot ask ([`animation`]).
     pub system_animations: Option<bool>,
+    /// Finger input and whether a touch screen has been seen ([`touch`]). A host that knows the
+    /// main pointer is a finger sets `touch.seen` at start.
+    pub touch: touch::Touch,
     /// What `ui.system_cursor` goes back to when the interface is reset ([`Self::set_system_cursor_default`]).
     pub system_cursor_default: bool,
     /// Whether the host has a native menu bar: off where the menus stay in the window
@@ -467,6 +481,7 @@ impl CadApp {
         CadApp {
             system_languages: Vec::new(),
             system_animations: None,
+            touch: touch::Touch::default(),
             system_cursor_default: false,
             native_menus: cfg!(target_os = "macos"),
             session,
@@ -822,6 +837,8 @@ impl CadApp {
         let mut prefs = json!({
             "theme": self.ui.theme.as_str(),
             "animations": self.ui.animations.as_str(),
+            "touch": self.ui.touch.as_str(),
+            "touchLayout": self.ui.touch_layout_applied,
             "interfaceLanguage": self.ui.interface_language.code(),
             "saveFormat": self.ui.save_format.as_str(),
             "saveVersion": self.ui.save_version,
@@ -875,6 +892,12 @@ impl CadApp {
         }
         if let Some(a) = v.get("animations").and_then(Value::as_str).and_then(animation::AnimationPref::parse) {
             self.ui.animations = a;
+        }
+        if let Some(t) = v.get("touch").and_then(Value::as_str).and_then(touch::TouchPref::parse) {
+            self.ui.touch = t;
+        }
+        if let Some(applied) = v.get("touchLayout").and_then(Value::as_bool) {
+            self.ui.touch_layout_applied = applied;
         }
         if let Some(l) = v.get("interfaceLanguage").and_then(Value::as_str).and_then(i18n::Preference::parse) {
             self.ui.interface_language = l;
@@ -1032,7 +1055,7 @@ impl CadApp {
     pub fn open_size_error(name: &str, len: u64) -> Option<String> {
         (len > Self::MAX_OPEN_BYTES).then(|| {
             format!(
-                "Open: {name} is {:.1} MB, larger than the {} MB CADCraft opens in the browser",
+                "Open: {name} is {:.1} MB, larger than the {} MB CADVie opens in the browser",
                 len as f64 / 1048576.0,
                 Self::MAX_OPEN_BYTES >> 20
             )
@@ -1204,6 +1227,7 @@ impl CadApp {
     /// the previous one.
     pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         capture::note_raw_geometry(self, ctx, raw);
+        self.translate_touch(ctx, raw);
         // The forwarded window's modifiers hold for the frame its keys go in (Shift+Copy is
         // COPYBASE); the next frame puts the main window's back, before its own changes.
         if !self.forwarded.is_empty() {
@@ -1343,6 +1367,7 @@ impl CadApp {
     /// Draw one UI pass: title/toolbar, optional menu/status bar/file tabs, the standalone tool-set strip when a drawing is shown but Tool Sets is not docked, docking or the start page, and the floating overlays; record `frame_ms`. Runs on every pass, including one egui later discards.
     fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = now_ms();
+        touch::compact_layout(self);
         self.sync_bars();
         control::begin_frame(ui.ctx());
         let t = theme::Tokens::get();
@@ -1362,7 +1387,11 @@ impl CadApp {
         }
         let has_doc = !self.session.docs.is_empty() && !self.ui.start_tab;
         if has_doc && !self.ui.show_toolsets {
-            palettes::toolsets_strip(self, ui);
+            if self.touch_mode() {
+                touch::tool_strip(self, ui);
+            } else {
+                palettes::toolsets_strip(self, ui);
+            }
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
             if has_doc {

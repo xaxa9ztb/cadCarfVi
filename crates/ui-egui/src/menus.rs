@@ -100,6 +100,10 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.animations.on", "On", &["View", "Accessibility", "Animation Effects", "On"], None),
     ("ui.animations.off", "Off", &["View", "Accessibility", "Animation Effects", "Off"], None),
     ("ui.animations", "Animation Effects", &[], None),
+    ("ui.touch.auto", "Automatic", &["View", "Accessibility", "Touch Mode", "Automatic"], None),
+    ("ui.touch.on", "On", &["View", "Accessibility", "Touch Mode", "On"], None),
+    ("ui.touch.off", "Off", &["View", "Accessibility", "Touch Mode", "Off"], None),
+    ("ui.touch", "Touch Mode", &[], None),
     ("ui.toggle.toolbar", "Tool Bar", &["Window", "Tool Bar"], None),
     ("ui.toggle.ribbon", "Ribbon", &["Window", "Ribbon"], None),
     ("ui.toggle.filetabs", "File Tab", &["Window", "File Tab"], None),
@@ -133,8 +137,8 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.dialog.dsettings", "Drafting Settings...", &[], None),
     #[cfg(not(target_arch = "wasm32"))]
     ("ui.updates.check", "Check for Updates…", &["Help", "Check for Updates…"], None),
-    ("ui.dialog.about", "About CADCraft", &["Help", "About CADCraft"], None),
-    ("ui.dialog.commands", "Command Reference", &["Help", "CADCraft Help"], Some("F1")),
+    ("ui.dialog.about", "About CADVie", &["Help", "About CADVie"], None),
+    ("ui.dialog.commands", "Command Reference", &["Help", "CADVie Help"], Some("F1")),
     ("ui.toggle.history", "Command History", &["Window", "Command History"], Some("F2")),
     ("ui.cmdline.lines", "Command Line History Lines", &[], None),
     ("ui.cmdline.clear", "Clear Command History", &[], None),
@@ -143,7 +147,7 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.shortcuts", "Keyboard Shortcuts...", &["Tools", "Customize", "Keyboard Shortcuts..."], None),
     ("ui.language", "Language", &[], None),
     ("ui.noop", "", &[], None),
-    ("ui.quit", "Quit CADCraft", &[], Some("Cmd+Q")),
+    ("ui.quit", "Quit CADVie", &[], Some("Cmd+Q")),
 ];
 
 pub fn is_ui_command(id: &str) -> bool {
@@ -257,6 +261,18 @@ fn run_preference_command(app: &mut CadApp, id: &str, params: &Value) -> Option<
                 None => Err(format!("unknown animations choice \"{}\" (system, on or off)", name.chars().take(40).collect::<String>())),
             },
             None => Ok(animations_json(app)),
+        },
+        "ui.touch.auto" | "ui.touch.on" | "ui.touch.off" => {
+            let pref = crate::touch::TouchPref::parse(id.trim_start_matches("ui.touch.")).unwrap_or_default();
+            Ok(set_touch(app, pref))
+        }
+        // `{"touch": "auto"|"on"|"off"}` sets the choice; without it, reports it.
+        "ui.touch" => match params.get("touch").and_then(Value::as_str) {
+            Some(name) => match crate::touch::TouchPref::parse(name) {
+                Some(pref) => Ok(set_touch(app, pref)),
+                None => Err(format!("unknown touch mode \"{}\" (auto, on or off)", name.chars().take(40).collect::<String>())),
+            },
+            None => Ok(touch_json(app)),
         },
         "ui.saveformat.dxf" | "ui.saveformat.dwg" => {
             let format = crate::SaveFormat::parse(id.trim_start_matches("ui.saveformat.")).unwrap_or_default();
@@ -564,7 +580,8 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
         }
         "ui.resetpalettes" => {
             let (menu, theme, interface_language, save_format) = (app.ui.in_window_menu, app.ui.theme, app.ui.interface_language, app.ui.save_format);
-            let (animations, save_version) = (app.ui.animations, std::mem::take(&mut app.ui.save_version));
+            let (animations, touch, touch_layout_applied, save_version) =
+                (app.ui.animations, app.ui.touch, app.ui.touch_layout_applied, std::mem::take(&mut app.ui.save_version));
             let system_cursor = app.system_cursor_default;
             // The user's shortcuts and import folder are preferences, not palette layout.
             let (shortcuts, last_pgp_dir) = (std::mem::take(&mut app.ui.shortcuts), app.ui.last_pgp_dir.take());
@@ -572,6 +589,8 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
                 in_window_menu: menu,
                 theme,
                 animations,
+                touch,
+                touch_layout_applied,
                 interface_language,
                 save_format,
                 save_version,
@@ -730,6 +749,23 @@ fn set_animations(app: &mut CadApp, pref: crate::animation::AnimationPref) -> Va
 /// against the OS setting).
 fn animations_json(app: &CadApp) -> Value {
     json!({ "animations": app.ui.animations.as_str(), "shown": app.shows_animations() })
+}
+
+fn set_touch(app: &mut CadApp, pref: crate::touch::TouchPref) -> Value {
+    app.ui.touch = pref;
+    let message = match (pref, app.touch_mode()) {
+        (crate::touch::TouchPref::Auto, true) => crate::tl!("Touch mode follows the screen: on, a touch screen is in use"),
+        (crate::touch::TouchPref::Auto, false) => crate::tl!("Touch mode follows the screen: off until a touch screen is used"),
+        (_, true) => crate::tl!("Touch mode is on"),
+        (_, false) => crate::tl!("Touch mode is off"),
+    };
+    app.session.echo(message.to_string());
+    touch_json(app)
+}
+
+/// The touch mode choice and whether the interface is in touch mode with it.
+fn touch_json(app: &CadApp) -> Value {
+    json!({ "touch": app.ui.touch.as_str(), "shown": app.touch_mode(), "seen": app.touch.seen })
 }
 
 /// A menu entry.
