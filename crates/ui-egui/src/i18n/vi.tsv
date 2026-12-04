@@ -52,7 +52,7 @@
 	> Greater than	> Lớn hơn
 	A variable name starts with a letter and has only letters, digits and _	Tên biến bắt đầu bằng một chữ cái và chỉ gồm chữ cái, chữ số và _
 	About	Giới thiệu
-	About CADCraft	Giới thiệu CADCraft
+	About CADVie	Giới thiệu CADVie
 	Absolute	Tuyệt đối
 	Add Leader	Thêm đường dẫn ghi chú
 	Additional angles	Các góc bổ sung
@@ -114,7 +114,7 @@
 	ByBlock	ByBlock
 	ByColor	ByColor
 	ByLayer	ByLayer
-	CADCraft Help	Trợ giúp CADCraft
+	CADVie Help	Trợ giúp CADVie
 	Cancel	Hủy
 	Cartesian (x, y)	Đề-các (x, y)
 	Center	Tâm
@@ -703,7 +703,7 @@
 	Quick Select...	Chọn nhanh...
 	QuickCalc	QuickCalc
 	QuickCalc Pick	Chọn QuickCalc
-	Quit CADCraft	Thoát CADCraft
+	Quit CADVie	Thoát CADVie
 	Radius	Bán kính
 	Raster Image	Ảnh raster
 	Ray	Tia
@@ -934,7 +934,7 @@
 	Specify insertion point	Chỉ định điểm chèn
 	A drawing opened from a file keeps that file's format.	Bản vẽ mở từ một tệp sẽ giữ nguyên định dạng của tệp đó.
 	An array that would create more objects than this is refused.	Mảng tạo nhiều đối tượng hơn mức này sẽ bị từ chối.
-	CADCraft keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADCraft lưu các tùy chọn này, chế độ bắt điểm và các chế độ hỗ trợ vẽ cho tài khoản người dùng của bạn, rồi khôi phục khi khởi động.
+	CADVie keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADVie lưu các tùy chọn này, chế độ bắt điểm và các chế độ hỗ trợ vẽ cho tài khoản người dùng của bạn, rồi khôi phục khi khởi động.
 	Changes apply at once and are kept for next time.	Thay đổi có hiệu lực ngay và được giữ lại cho lần sau.
 	Command line history	Lịch sử dòng lệnh
 	Copy as JSON	Sao chép dưới dạng JSON
@@ -1180,7 +1180,7 @@
 @plural	{n} contributor	{n} người đóng góp
 	Drawing as bytes	Bản vẽ dưới dạng byte
 	Services	Dịch vụ
-	Hide CADCraft	Ẩn CADCraft
+	Hide CADVie	Ẩn CADVie
 	Hide Others	Ẩn các ứng dụng khác
 	Accessibility	Trợ năng
 	Show System Cursor	Hiển thị con trỏ hệ thống
@@ -1214,7 +1214,7 @@
 	X	X
 	Y	Y
 	B	B
-	CADCraft	CADCraft
+	CADVie	CADVie
 	More toolbar commands	Thêm lệnh thanh công cụ
 menu	View	Xem
 menu	Draw	Vẽ
@@ -1226,7 +1226,7 @@ menu	Modify	Hiệu chỉnh
 	Query Texts	Truy vấn chữ
 	Analyze Shapes	Phân tích hình dạng
 	Check for Updates…	Kiểm tra cập nhật…
-	CADCraft is up to date.	CADCraft đã là phiên bản mới nhất.
+	CADVie is up to date.	CADVie đã là phiên bản mới nhất.
 	Could not check for updates.	Không thể kiểm tra cập nhật.
 	3D Mouse	Chuột 3D
 	3D Mouse Navigation	Điều hướng chuột 3D
@@ -1500,7 +1500,7 @@ menu	Modify	Hiệu chỉnh
 	Edit Text	Sửa chữ
 	The drawing changed. Close the window and open it again.	Bản vẽ đã thay đổi. Đóng cửa sổ và mở lại.
 	Use system title bar	Dùng thanh tiêu đề của hệ thống
-	Show a basic title bar for the window buttons above CADCraft's own. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Hiện một thanh tiêu đề đơn giản cho các nút cửa sổ phía trên thanh của CADCraft. GNOME không vẽ thanh tiêu đề cho ứng dụng, nên thanh này không theo chủ đề của nó.
+	Show a basic title bar for the window buttons above CADVie's own. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Hiện một thanh tiêu đề đơn giản cho các nút cửa sổ phía trên thanh của CADVie. GNOME không vẽ thanh tiêu đề cho ứng dụng, nên thanh này không theo chủ đề của nó.
 # Phase 1 of craft-i18n#401: the strings the translation_gaps report listed as missing for vi.
 # Dimension Style Manager (DIMSTYLE)
 	<style overrides>	<ghi đè kiểu>
@@ -1696,15 +1696,15 @@ menu	Modify	Hiệu chỉnh
 	Rows	Hàng
 	Select objects first	Hãy chọn đối tượng trước
 # Keyboard shortcuts
-	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	Phím tắt bạn đặt sẽ được ưu tiên hơn phím tắt sẵn có của CADCraft. Thay đổi có hiệu lực ngay và được giữ lại cho lần sau.
-	Back to CADCraft's shortcut	Trở về phím tắt của CADCraft
+	A shortcut you give wins over CADVie's own. Changes apply at once and are kept for next time.	Phím tắt bạn đặt sẽ được ưu tiên hơn phím tắt sẵn có của CADVie. Thay đổi có hiệu lực ngay và được giữ lại cho lần sau.
+	Back to CADVie's shortcut	Trở về phím tắt của CADVie
 	Keyboard Shortcuts	Phím tắt
 	Keyboard Shortcuts...	Phím tắt...
 	Needs Ctrl, Alt or a function key	Cần Ctrl, Alt hoặc một phím chức năng
 	Press the keys	Nhấn tổ hợp phím
 	Replaces the shortcut of {commands}	Thay phím tắt của {commands}
 # Right-click customization and update check (Options)
-	Check for updates when CADCraft starts	Kiểm tra cập nhật khi CADCraft khởi động
+	Check for updates when CADVie starts	Kiểm tra cập nhật khi CADVie khởi động
 	Command Mode	Chế độ lệnh
 	Default Mode	Chế độ mặc định
 	Edit Mode	Chế độ chỉnh sửa
@@ -1721,7 +1721,7 @@ menu	Modify	Hiệu chỉnh
 	Shortcut Menu: enabled when command options are present	Menu ngữ cảnh: bật khi lệnh có tùy chọn
 	Turn on time-sensitive right-click	Bật nhấp phải theo thời gian
 	Turned off, a right-click while a command runs does what Right-Click Customization sets for Command mode.	Khi tắt, nhấp phải trong lúc lệnh đang chạy sẽ làm theo thiết lập Chế độ lệnh trong Tùy chỉnh nhấp phải.
-	Turned off, CADCraft never offers an update on its own; Help ▸ Check for Updates… still looks.	Khi tắt, CADCraft không tự đề xuất cập nhật; Trợ giúp ▸ Kiểm tra cập nhật… vẫn kiểm tra được.
+	Turned off, CADVie never offers an update on its own; Help ▸ Check for Updates… still looks.	Khi tắt, CADVie không tự đề xuất cập nhật; Trợ giúp ▸ Kiểm tra cập nhật… vẫn kiểm tra được.
 	While a command runs, a quick click is Enter and a longer click opens the shortcut menu.	Khi lệnh đang chạy, nhấp nhanh là Enter, nhấp lâu hơn sẽ mở menu ngữ cảnh.
 	While a command runs:	Khi lệnh đang chạy:
 	With no command running, a quick click repeats the last command or runs what was typed.	Khi không có lệnh nào đang chạy, nhấp nhanh sẽ lặp lại lệnh trước hoặc chạy nội dung đã nhập.
@@ -1735,7 +1735,7 @@ menu	Modify	Hiệu chỉnh
 	World	Thế giới
 	Z	Z
 # Command aliases (ALIASEDIT)
-	Aliases are saved in your CADCraft profile and survive restarts.	Bí danh được lưu trong hồ sơ CADCraft của bạn và vẫn còn sau khi khởi động lại.
+	Aliases are saved in your CADVie profile and survive restarts.	Bí danh được lưu trong hồ sơ CADVie của bạn và vẫn còn sau khi khởi động lại.
 	Import and replace	Nhập và thay thế
 	Import: there is no file dialog here; run ALIASEDIT with the file's contents using its text parameter.	Nhập: ở đây không có hộp thoại chọn tệp; hãy chạy ALIASEDIT với nội dung của tệp qua tham số text.
 	Importing a file replaces your {n} aliases, and any changes not applied yet.	Nhập một tệp sẽ thay thế {n} bí danh của bạn và mọi thay đổi chưa áp dụng.
@@ -1835,7 +1835,7 @@ menu	Modify	Hiệu chỉnh
 	>> Expression	>> Biểu thức
 	A segment is too small for the tile capture precision.	Có một đoạn quá nhỏ so với độ chính xác khi lấy mẫu ô.
 	Add line family	Thêm họ đường
-	AI apps reach the open CADCraft window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADCraft without a window.	Ứng dụng AI sẽ kết nối với cửa sổ CADCraft đang mở khi ArtCraft Launcher › Settings › AI agents có trên máy tính này. Trước đó, chúng làm việc với CADCraft mà không cần cửa sổ.
+	AI apps reach the open CADVie window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADVie without a window.	Ứng dụng AI sẽ kết nối với cửa sổ CADVie đang mở khi ArtCraft Launcher › Settings › AI agents có trên máy tính này. Trước đó, chúng làm việc với CADVie mà không cần cửa sổ.
 	AI apps work with the desktop app; the web version has no connection for them.	Ứng dụng AI làm việc với bản desktop; bản web không có kết nối cho chúng.
 	Align block with object?	Căn block theo đối tượng?
 	Associate the hatch with the new boundary?	Liên kết hatch với đường bao mới?

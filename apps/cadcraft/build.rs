@@ -49,10 +49,10 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon(build_channel::windows_icon_path(nightly))
-        .set("ProductName", if nightly { "CADCraft Nightly" } else { "CADCraft" })
-        .set("FileDescription", if nightly { "CADCraft Nightly computer-aided design" } else { "CADCraft computer-aided design" })
+        .set("ProductName", if nightly { "CADVie Nightly" } else { "CADVie" })
+        .set("FileDescription", if nightly { "CADVie Nightly computer-aided design" } else { "CADVie computer-aided design" })
         .set("CompanyName", "Learning Machines LLC")
-        .set("LegalCopyright", "Copyright (c) 2026 ArtCraft Team and the CADCraft contributors. MIT OR Apache-2.0.")
+        .set("LegalCopyright", "CADVie, based on CADCraft. Copyright (c) 2026 ArtCraft Team and the CADCraft contributors; CADVie contributors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "cadcraft.exe")
         .set("InternalName", "cadcraft");
     if nightly {

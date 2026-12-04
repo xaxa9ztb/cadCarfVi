@@ -1,28 +1,30 @@
-# App icons
+# App icons (CADVie)
 
-The stable icon is `cadcraft-1024.png` (the padded master). The packaging scripts derive the other
-sizes from it:
+The CADVie icon is a red tile with a faint drafting grid, a white "V" drawn as two connected line
+segments, and yellow grip squares on its three points, the way a selected line looks in a CAD
+program. It is drawn from shapes by [`packaging/cadvie-icon.py`](../../packaging/cadvie-icon.py),
+which is its source and writes every file here (needs Pillow):
+
+```sh
+python3 packaging/cadvie-icon.py
+cargo xtask ico assets/app-icon/cadcraft.ico <the stable ico-*.png files it prints>
+cargo xtask ico assets/app-icon/cadcraft-nightly.ico <the nightly ico-*.png files it prints>
+```
+
+File names still say `cadcraft`, so the build and packaging scripts that embed them need no change.
 
 | File | Where it goes |
 |---|---|
+| `cadcraft-1024.png` | the full-bleed master |
 | `cadcraft.ico` | `cadcraft.exe` resources and the MSI shortcuts (Windows) |
-| `cadcraft.icns` | `CADCraft.app/Contents/Resources` (macOS) |
-| `cadcraft-256.png` | the window and About icon on Linux, and the AppImage/menu entry |
+| `cadcraft.icns` | the macOS bundle |
+| `cadcraft-macos-512.png` | the macOS window icon, on Apple's grid (47 px margin) |
+| `cadcraft-256.png`, `cadcraft-64.png` | the window and About icon on Linux, and the AppImage/menu entry |
 | `hicolor/<size>/apps/ai.storyteller.cadcraft.png` | the freedesktop icon theme, so docks and menus find the app by its id |
 
 ## Nightly
 
-The Nightly channel has its own icon, so a nightly window, taskbar button and bundle are not
-mistaken for the stable app. It is the same mark — foreground unchanged, no badge — on a deeper
-background, derived from the stable 1024 master (never an upscale):
-
-| File | Where it goes |
-|---|---|
-| `cadcraft-nightly-1024.png` | the master the `.icns` is generated from |
-| `cadcraft-nightly.png` | the Linux nightly tar (`cadcraft-nightly.png` beside the executable) |
-| `cadcraft-nightly.ico` | `cadcraft.exe` of a nightly build (`build.rs`) |
-| `cadcraft-nightly.icns` | `CADCraft Nightly.app/Contents/Resources`, `CFBundleIconFile cadcraft-nightly` |
-
-`nightly-provenance.json` records the exact transform (which pixels changed, and from which
-colour), so the nightly icon can be regenerated or reviewed against the stable one. Regenerating
-either set is a deliberate change: check the result at 16 px before replacing a file.
+The Nightly channel uses the same drawing on a deeper red, so a nightly window is not mistaken for
+the stable app: `cadcraft-nightly-1024.png`, `cadcraft-nightly.png` (256 px, Linux tar),
+`cadcraft-nightly.ico` and `cadcraft-nightly.icns`. `nightly-provenance.json` records the colours.
+Check the result at 16 px before replacing a file.
