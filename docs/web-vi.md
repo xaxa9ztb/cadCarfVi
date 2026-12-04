@@ -95,13 +95,15 @@ layout được vẽ trong display list của layout thay vì cắt bằng stenc
 | Thao tác | Bản desktop | Bản web |
 |---|---|---|
 | Mở | Hộp thoại hệ thống, đường dẫn | `<input type=file>`, kéo-thả; giới hạn **256 MB** mỗi tệp (`CadApp::MAX_OPEN_BYTES`) |
-| Lưu | Ghi đè tệp | **Tải xuống** (Downloads) — mỗi lần lưu là một tệp mới |
+| Lưu | Ghi đè tệp | Chrome/Edge: **ghi đè tệp đã mở** (File System Access API), Save As mở hộp thoại lưu của trình duyệt. Firefox/Safari: **tải xuống** |
+| Tệp gần đây | Đường dẫn | Tệp ▸ Mở gần đây và trang Start; trình duyệt giữ handle của tệp (Chrome/Edge) hoặc một bản sao ≤ 32 MB trong IndexedDB |
 | Xref, ảnh chèn, phông theo đường dẫn | Có | Không (trình duyệt không truy cập đường dẫn) |
-| Autosave | Thư mục thiết lập | Không có (chỉ thiết lập giao diện lưu ở `localStorage`) |
+| Autosave | Thư mục thiết lập | IndexedDB, mỗi SAVETIME phút và khi ẩn tab; lần mở sau hiện cửa sổ Khôi phục bản vẽ |
+| Đóng tab khi chưa lưu | Hộp thoại hỏi lưu | Trình duyệt hỏi "Rời trang?" (`beforeunload`) |
 | Batch Publish nhiều PDF | Ghi nhiều tệp vào một thư mục | Mỗi PDF là một lượt tải xuống; nên dùng chế độ **gộp một PDF** |
 
-Hướng cải thiện: dùng **File System Access API** (Chrome/Edge) để mở-lưu-ghi đè trực tiếp và cho phép
-chọn thư mục; dùng **OPFS/IndexedDB** cho autosave và danh sách tệp gần đây.
+Mã nằm ở `apps/cadcraft-web/src/browser_files.rs` (API trình duyệt) và `keep.rs` (quy tắc, có test).
+Không chạy khi trang khác nhúng CADCraft (`?host=parent`, `data-host="page"`): trang đó tự lưu tệp.
 
 ### 4.4. Định dạng DWG — rào cản chính
 
