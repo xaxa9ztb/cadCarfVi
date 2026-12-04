@@ -123,6 +123,11 @@ mod web {
 
     pub fn start() {
         eframe::WebLogger::init(log::LevelFilter::Info).ok();
+        // DWG is read and written in the page: a browser tab can't start the worker process the
+        // desktop app isolates the third-party DWG code in. The size limits still apply, but a
+        // damaged DWG that makes that code panic or run out of memory ends this page (the web
+        // build can't catch a panic), so docs/web-vi.md says to save other open drawings first.
+        cadcraft_io::dwg_worker::allow_in_process();
         cadcraft_engine::cmd::file::set_io(cadcraft_engine::cmd::file::IoHooks {
             read: |b, name| cadcraft_io::read(b, name).map_err(|e| e.to_string()),
             write: |d, name| cadcraft_io::write(d, name).map_err(|e| e.to_string()),

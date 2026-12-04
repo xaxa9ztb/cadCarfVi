@@ -1,7 +1,7 @@
-//! The targets without the native DWG bridge still handle DXF and report an actionable error
+//! The target without the DWG bridge (aarch64 FreeBSD; the web build has it) still handle DXF and report an actionable error
 //! for DWG instead of pretending that opening or saving succeeded.
 
-#![cfg(any(target_arch = "wasm32", all(target_os = "freebsd", target_arch = "aarch64")))]
+#![cfg(all(target_os = "freebsd", target_arch = "aarch64"))]
 
 use cadcraft_doc::Drawing;
 use cadcraft_io::{read, write};
