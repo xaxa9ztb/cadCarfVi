@@ -21,6 +21,7 @@ mod attdef;
 pub(crate) mod attedit;
 mod burst;
 mod description;
+mod manage;
 mod dyngrip;
 mod extract;
 pub(crate) mod refedit;
@@ -103,6 +104,7 @@ pub fn specs() -> Vec<CommandSpec> {
     .chain(refedit::specs())
     .chain(xclip::specs())
     .chain(bedit::specs())
+    .chain(manage::specs())
     .collect()
 }
 

@@ -36,6 +36,7 @@ mod keyboard_zoom;
 mod layer_list_keys;
 mod lisp_esc_at_prompt;
 mod lisp_files;
+mod publish_and_block_manager;
 mod measure_distance_snapping;
 mod menubar_hover;
 mod menubar_toolbar;

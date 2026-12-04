@@ -169,6 +169,9 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
     if let Some(r) = crate::bedit::route(app, id, params) {
         return Some(r);
     }
+    if let Some(r) = crate::blockmgr::route(app, id, params) {
+        return Some(r);
+    }
     if let Some(r) = crate::wblock::route(app, id, params) {
         return Some(r);
     }
@@ -520,20 +523,13 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
             .unwrap_or(Ok(Value::Null))
         }
         "qsave" if no_path => return user_qsave(app),
-        // EXPORTPDF from the menu or typed: ask where to save the PDF (PLOT and PRINT open the Plot
+        // EXPORTPDF from the menu or typed: the Export to PDF dialog (PLOT and PRINT open the Plot
         // dialog, `managers::route`). JSON calls (scripts, control channel, MCP) always carry
         // params, never get here and never open a dialog.
         "exportpdf" if params.is_null() && app.session.state().is_ok() => {
-            let title = app.session.state().map(|s| s.title.clone()).unwrap_or_default();
-            let stem = std::path::Path::new(&title).file_stem().map(|s| s.to_string_lossy().to_string()).filter(|s| !s.is_empty());
-            return app.pick_then(Pick::Save(format!("{}.pdf", stem.unwrap_or_else(|| "Drawing".into()))), |app, path| {
-                let r = app.session.execute("exportpdf", &json!({ "path": path })).map_err(|e| e.to_string());
-                app.session.echo(match &r {
-                    Ok(_) => format!("Plotted to {path}"),
-                    Err(e) => e.clone(),
-                });
-                r
-            });
+            // The sheets (the one shown, ticked first) and one file or one per sheet are chosen
+            // in the Export to PDF dialog, then where to save.
+            return Some(crate::publishdlg::open(app, crate::publishdlg::Mode::ExportPdf));
         }
         "ui.sample" => {
             let d = cadcraft_engine::sample::default_sample();
@@ -1232,8 +1228,11 @@ mod tests {
         assert_eq!(app.ui.dialog.as_deref(), Some("plot"));
         assert!(asked.borrow().is_empty());
 
-        // EXPORTPDF asks where to save straight away.
+        // EXPORTPDF chooses the sheets (the one shown) in its dialog, then asks where to save.
         app.start("exportpdf");
+        assert_eq!(app.ui.dialog.as_deref(), Some("publish"));
+        assert!(asked.borrow().is_empty());
+        crate::publishdlg::confirm(&mut app).unwrap();
         assert_eq!(*asked.borrow(), vec!["Drawing1.pdf".to_string()]);
         assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF"));
         assert!(app.session.log.iter().any(|l| l.contains(&ps)));
@@ -1251,6 +1250,7 @@ mod tests {
     fn cancelled_export_writes_nothing() {
         let (mut app, asked) = app_with_picker(None);
         app.start("exportpdf");
+        crate::publishdlg::confirm(&mut app).unwrap();
         assert_eq!(asked.borrow().len(), 1);
         assert!(app.session.running.is_none());
     }

@@ -825,6 +825,10 @@ fn paint_preview(ui: &egui::Ui, rect: egui::Rect, shape: Option<&Shape>, color: 
 /// What a click in the palette asks for, run once the palette is drawn.
 enum Act {
     Insert { item: Item, explode: bool },
+    /// Open the drawing's block in the Block Editor.
+    Edit(String),
+    /// Open the Block Manager.
+    Manage,
     AddLibrary(String),
     PickLibrary,
     RemoveLibrary(String),
@@ -943,6 +947,16 @@ pub fn section(app: &mut CadApp, ui: &mut egui::Ui) {
             }
         }
         Some(Act::AddLibrary(path)) => add_library(app, &mut st, &path),
+        Some(Act::Edit(name)) => {
+            if let Err(e) = app.run("bedit", json!({ "name": name })) {
+                app.set_status(e);
+            }
+        }
+        Some(Act::Manage) => {
+            if let Err(e) = crate::blockmgr::open(app) {
+                app.set_status(e);
+            }
+        }
         Some(Act::RemoveLibrary(path)) => {
             st.libraries = Some(libraries(app, json!({ "op": "remove", "path": path })));
             if st.library.as_deref() == Some(path.as_str()) {
@@ -1105,6 +1119,18 @@ fn gallery(ui: &mut egui::Ui, view: View, items: &[&Item], act: &mut Option<Act>
         if ui.button(crate::tl!("Insert and Explode")).clicked() {
             *act = Some(Act::Insert { item: item.clone(), explode: true });
             ui.close();
+        }
+        // The drawing's own blocks can be edited and managed here; a library's are in its file.
+        if matches!(item.source, Source::Current) {
+            ui.separator();
+            if ui.button(crate::tl!("Edit Block")).clicked() {
+                *act = Some(Act::Edit(item.label.clone()));
+                ui.close();
+            }
+            if ui.button(crate::tl!("Block Manager...")).clicked() {
+                *act = Some(Act::Manage);
+                ui.close();
+            }
         }
     };
     let react = |resp: &egui::Response, item: &Item, act: &mut Option<Act>, selected: &mut Option<String>| {

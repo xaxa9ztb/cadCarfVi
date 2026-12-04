@@ -48,9 +48,8 @@ pub fn route(app: &mut CadApp, id: &str) -> Result<Value, String> {
                 Ok(Value::Null)
             })
             .unwrap_or_else(|| no_picker(app, "PDFIMPORT", r#"pdfimport {"path": "plan.pdf", "page": 1}"#)),
-        "publish" => app
-            .pick_then(Pick::Save(format!("{stem}.pdf")), |app, path| app.run("publish", json!({ "path": path })))
-            .unwrap_or_else(|| no_picker(app, "PUBLISH", "publish {}")),
+        // The sheets and one file or one per sheet are chosen first, then where to save.
+        "publish" => crate::publishdlg::open(app, crate::publishdlg::Mode::Publish),
         _ => app
             .pick_then(Pick::Save(format!("{stem}.svg")), |app, path| {
                 let params = version_params(&app.ui, &path);
@@ -320,7 +319,11 @@ mod tests {
     fn typed_and_menu_commands_ask_json_calls_never_do() {
         let (mut app, asked) = app();
         app.start("export");
+        // PUBLISH first chooses the sheets and the output in its dialog; Publish... asks for the file.
         app.cmdline("PUBLISH");
+        assert_eq!(app.ui.dialog.as_deref(), Some("publish"));
+        crate::publishdlg::confirm(&mut app).unwrap();
+        assert!(app.ui.dialog.is_none(), "the dialog closes once the save dialog is up");
         app.start("imp");
         assert_eq!(*asked.borrow(), ["Drawing1.svg", "Drawing1.pdf", "open"]);
         assert!(app.ui.dialog.is_none());
@@ -403,7 +406,9 @@ mod tests {
         // A second dialog is refused, and says so: in the status bar for a typed or menu
         // command, and as an error for a programmatic call.
         app.start("publish");
-        assert!(status(&app).contains("already open"), "{:?}", app.status);
+        let e = crate::publishdlg::confirm(&mut app).unwrap_err();
+        assert!(e.contains("already open") && status(&app).contains("already open"), "{e} {:?}", app.status);
+        app.ui.dialog = None;
         let e = app.run("ui.open", json!(null)).unwrap_err();
         assert!(e.contains("already open"), "{e}");
         assert_eq!(asked.borrow().len(), 2, "no second dialog while one is open");

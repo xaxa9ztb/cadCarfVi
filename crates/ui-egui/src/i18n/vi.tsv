@@ -1756,3 +1756,50 @@ menu	Modify	Hiệu chỉnh
 
 # ArtCraft feature naming
 	Additional Tools	Công cụ bổ sung
+	Select at least one sheet.	Hãy chọn ít nhất một tờ.
+	There is no file dialog here; run PUBLISH with parameters, e.g. publish {"path": "set.pdf", "layouts": ["Layout1"], "combine": true}	Không có hộp thoại chọn file ở đây; hãy chạy PUBLISH với tham số, ví dụ publish {"path": "set.pdf", "layouts": ["Layout1"], "combine": true}
+	Export to PDF	Xuất ra PDF
+	Sheets to publish	Các tờ cần xuất
+	Select None	Bỏ chọn tất cả
+	Layouts Only	Chỉ các layout
+	Output	Đầu ra
+	One multi-page PDF file (one page per sheet)	Một file PDF nhiều trang (mỗi tờ một trang)
+	A separate PDF file for each sheet (NAME-sheet.pdf)	Mỗi tờ một file PDF riêng (TÊN-tờ.pdf)
+	{n} sheet(s) selected	Đã chọn {n} tờ
+	Publish...	Xuất...
+	Block Manager	Quản lý block
+	The Block Editor is open: close it (BCLOSE) to change block definitions here.	Trình sửa block đang mở: đóng nó (BCLOSE) để thay đổi định nghĩa block tại đây.
+	Search	Tìm
+	Unused only	Chỉ block không dùng
+	New Block...	Block mới...
+	Make a block from objects (BLOCK)	Tạo block từ các đối tượng (BLOCK)
+	Write Block...	Ghi block ra file...
+	Write a block or objects to a drawing file (WBLOCK)	Ghi một block hoặc các đối tượng ra file bản vẽ (WBLOCK)
+	Purge Unused ({n})	Xóa block không dùng ({n})
+	Delete every block definition with no references	Xóa mọi định nghĩa block không có tham chiếu nào
+	References	Tham chiếu
+	Objects	Đối tượng
+	Only the first blocks are listed; search to narrow the list.	Chỉ liệt kê các block đầu tiên; hãy tìm để thu hẹp danh sách.
+	Select a block in the list.	Chọn một block trong danh sách.
+	No objects	Không có đối tượng
+	{n} reference(s), {m} object(s)	{n} tham chiếu, {m} đối tượng
+	Base point	Điểm gốc
+	Block unit	Đơn vị block
+	Allow exploding	Cho phép explode
+	Scale uniformly	Co giãn đều
+	Reset	Đặt lại
+	Edit Block	Sửa block
+	Open the block in the Block Editor (BEDIT)	Mở block trong Trình sửa block (BEDIT)
+	Select References	Chọn các tham chiếu
+	Select this block's references in the current space	Chọn các tham chiếu của block này trong không gian hiện tại
+	Delete...	Xóa...
+	"{name}" has {n} reference(s).	"{name}" có {n} tham chiếu.
+	Delete with References	Xóa cùng các tham chiếu
+	Dekameters	Đềcamét
+	Astronomical units	Đơn vị thiên văn
+	Light years	Năm ánh sáng
+	Block Manager...	Quản lý block...
+	Block Properties	Thuộc tính block
+	Delete Block	Xóa block
+	Select Block References	Chọn tham chiếu block
+	(dynamic)	(động)

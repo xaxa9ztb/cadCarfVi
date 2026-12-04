@@ -53,6 +53,7 @@ pub mod textdlg;
 // The External References palette.
 pub mod xrefs;
 
+pub mod blockmgr;
 pub mod blocks_palette;
 
 pub mod dyngrips;
@@ -72,6 +73,7 @@ pub mod os_window;
 pub mod palettes;
 pub mod parametric;
 pub mod plotstyles;
+pub mod publishdlg;
 pub mod quick;
 pub mod save_changed;
 pub mod save_loss;

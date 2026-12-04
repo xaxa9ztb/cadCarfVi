@@ -18,7 +18,7 @@ use cadcraft_render::raster::{RasterOptions, View};
 use serde_json::{Value, json};
 
 use super::file::{base64_decode, base64_encode, io};
-use super::{CommandSpec, bad, point_value, str_param};
+use super::{CommandSpec, bad, bool_or, point_value, str_param};
 
 use crate::{EngineError, Result, Session};
 
@@ -52,7 +52,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("publish", "Batch Publish...", run_publish)
             .menu(&["File", "Batch Publish..."])
-            .params("{path?: \"NAME.pdf\" (writes NAME-<sheet>.pdf per sheet; else returns base64 `data` per sheet), layouts?: [name | \"Model\"] (default: Model if it has objects, then every layout in tab order)} → {sheets: [{layout, bytes, path? | data}]}")
+            .params("{path?: \"NAME.pdf\" (separate files: writes NAME-<sheet>.pdf per sheet; combined: writes NAME.pdf; else returns base64 `data`), layouts?: [name | \"Model\"] (default: Model if it has objects, then every layout in tab order; the order given is the page order), combine?: bool (default false: one PDF per sheet; true: one multi-page PDF, one page per sheet)} → {sheets: [{layout, bytes, path? | data}]} (separate) | {combined: true, layouts, pages, bytes, path? | data} (combined)")
             .noundo(),
         CommandSpec::new("pdfbook", "Sheet Books to PDF...", run_pdfbook)
             .menu(&["File", "Sheet Books to PDF..."])
@@ -559,6 +559,24 @@ fn run_publish(s: &mut Session, p: &Value) -> Result<Value> {
         let stem = pb.file_stem().map(|s| s.to_string_lossy().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Drawing".into());
         (pb.parent().map(std::path::Path::to_path_buf).unwrap_or_default(), stem)
     });
+    if bool_or(p, "combine", false) {
+        let mut q = json!({ "layouts": sheets });
+        if let Some((dir, stem)) = &base {
+            q["path"] = json!(dir.join(format!("{stem}.pdf")).to_string_lossy());
+        }
+        let mut r = s.execute("exportpdf", &q).map_err(|e| bad("publish", e.to_string()))?;
+        let message = match r["path"].as_str() {
+            Some(path) => format!("Published {} sheet(s) to {path}", sheets.len()),
+            None => format!("Published {} sheet(s) to one PDF", sheets.len()),
+        };
+        if let Some(o) = r.as_object_mut() {
+            o.insert("combined".into(), json!(true));
+            o.insert("layouts".into(), json!(sheets));
+            o.insert("pages".into(), json!(sheets.len()));
+            o.insert("message".into(), json!(message));
+        }
+        return Ok(r);
+    }
     let mut out = Vec::new();
     for name in &sheets {
         let mut q = json!({ "layout": name });
@@ -1118,6 +1136,25 @@ mod tests {
         for p in [json!({ "layouts": [] }), json!({ "layouts": ["Nope"] }), json!({ "layouts": "Layout1" }), json!({ "layouts": [1] })] {
             assert!(s.execute("publish", &p).is_err(), "{p}");
         }
+    }
+
+    #[test]
+    fn publish_combined_writes_one_file_with_the_chosen_sheets_in_order() {
+        our_hooks();
+        let mut s = session();
+        if io().and_then(|h| h.plot).is_none() {
+            return;
+        }
+        let base = temp("book.pdf");
+        let r = s.execute("publish", &json!({ "path": base.to_string_lossy(), "layouts": ["layout2", "MODEL"], "combine": true })).unwrap();
+        assert_eq!(r["combined"], true);
+        assert_eq!(r["path"].as_str(), Some(base.to_string_lossy().as_ref()));
+        assert!(!temp("book-Model.pdf").exists() && !temp("book-Layout2.pdf").exists(), "no per-sheet files");
+        let text = String::from_utf8(std::fs::read(&base).unwrap()).unwrap();
+        let (two, model) = (text.find("Layout2"), text.find("\"Model\""));
+        assert!(text.starts_with("%PDF") && two.is_some() && model.is_some() && two < model, "both sheets, in the order given: {text}");
+        assert!(!text.contains("Layout1"), "an unchosen layout is left out: {text}");
+        let _ = std::fs::remove_file(&base);
     }
 
     #[test]

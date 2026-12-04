@@ -111,7 +111,7 @@ pub fn route(app: &mut CadApp, id: &str, params: &Value) -> Option<Result<Value,
 }
 
 /// The preview of block `name` in `d`, built once per drawing revision.
-fn preview(app: &mut CadApp, name: &str) -> Option<Arc<DisplayList>> {
+pub(crate) fn preview(app: &mut CadApp, name: &str) -> Option<Arc<DisplayList>> {
     let st = app.session.state().ok()?;
     let key = (st.uid, st.revision, name.to_ascii_uppercase());
     if let Some((k, list)) = &app.bedit.preview
@@ -132,7 +132,7 @@ fn preview(app: &mut CadApp, name: &str) -> Option<Arc<DisplayList>> {
 }
 
 /// Draw `list` fitted into `rect`, or `note` when there is nothing to draw.
-fn draw_preview(ui: &mut egui::Ui, list: Option<&DisplayList>, note: &str) {
+pub(crate) fn draw_preview(ui: &mut egui::Ui, list: Option<&DisplayList>, note: &str) {
     let t = Tokens::get();
     let (rect, _) = ui.allocate_exact_size(vec2(220.0, 170.0), egui::Sense::hover());
     let p = ui.painter_at(rect);
