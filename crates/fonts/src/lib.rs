@@ -348,13 +348,14 @@ impl TextFont {
         TextFont::resolve_style(name, "", false)
     }
 
-    /// Resolve a text style's fonts: an installed TTF/OTF/TTC when `font` names one; else the
+    /// Resolve a text style's fonts: an installed TTF/OTF/TTC when `font` names one, or an open
+    /// font standing in for a missing Windows one ([`ttf::find_substitute`]); else the
     /// SHX font and big font when found ([`shx::find`]), a missing one replaced by the FONTALT
     /// font ([`ttf::font_alt`], which may name both: `simplex.shx,bigfont.shx`); else FONTALT
     /// as a TrueType font; else the stroke font (which also draws the characters a missing big
     /// font would have). `vertical` is the style's vertical flag, honoured by fonts made for it.
     pub fn resolve_style(font: &str, big_font: &str, vertical: bool) -> TextFont {
-        if let Some(f) = ttf::find(font) {
+        if let Some(f) = ttf::find(font).or_else(|| ttf::find_substitute(font)) {
             return TextFont::Outline(f);
         }
         let n = font.trim();

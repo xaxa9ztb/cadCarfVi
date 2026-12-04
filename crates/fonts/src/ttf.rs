@@ -990,6 +990,41 @@ fn find_shared(name: &str) -> Option<Face> {
     r
 }
 
+/// Open fonts that stand in for a Windows text font a drawing names but this computer lacks,
+/// best first: the metric-compatible ones (Liberation, Croscore, Carlito, Caladea) keep the
+/// text's widths, so it keeps its fit in title blocks and tables; then common fonts with every
+/// Vietnamese letter, the last being the web build's embedded Be Vietnam Pro. Arial Unicode MS,
+/// which Vietnamese drawings often name, is not ours to ship: where it is installed (or, on the
+/// web, loaded by the user) it is used as it is, else Arial or the faces after it.
+const SUBSTITUTES: &[(&[&str], &[&str])] = &[
+    (
+        &["arialunicodems", "arialuni"],
+        &["Arial", "Segoe UI", "Tahoma", "Liberation Sans", "Arimo", "Noto Sans", "DejaVu Sans", "Be Vietnam Pro"],
+    ),
+    (&["arial", "helvetica"], &["Liberation Sans", "Arimo", "Arial", "Helvetica", "Noto Sans", "DejaVu Sans", "Be Vietnam Pro"]),
+    (
+        &["timesnewroman", "times"],
+        &["Liberation Serif", "Tinos", "Times New Roman", "Times", "Noto Serif", "DejaVu Serif", "Be Vietnam Pro"],
+    ),
+    (&["couriernew", "courier"], &["Liberation Mono", "Cousine", "Courier New", "Noto Sans Mono", "DejaVu Sans Mono"]),
+    (&["calibri"], &["Carlito", "Liberation Sans", "Arimo", "Noto Sans", "DejaVu Sans", "Be Vietnam Pro"]),
+    (&["cambria"], &["Caladea", "Liberation Serif", "Tinos", "Noto Serif", "DejaVu Serif", "Be Vietnam Pro"]),
+    (&["tahoma", "verdana", "segoeui"], &["Tahoma", "Verdana", "Segoe UI", "Noto Sans", "DejaVu Sans", "Be Vietnam Pro"]),
+];
+
+/// The fonts that stand in for the text font `name` ([`SUBSTITUTES`]; a file name such as
+/// `ARIALUNI.TTF` or a family name), best first; none for other fonts.
+pub fn substitutes(name: &str) -> &'static [&'static str] {
+    let k = norm(&key(name));
+    SUBSTITUTES.iter().find(|(names, _)| names.contains(&k.as_str())).map_or(&[], |(_, subs)| subs)
+}
+
+/// The first installed (or embedded, or registered) font of [`substitutes`]`(name)`.
+pub fn find_substitute(name: &str) -> Option<Face> {
+    let k = norm(&key(name));
+    substitutes(name).iter().filter(|s| norm(s) != k).find_map(|s| find(s))
+}
+
 /// The installed font file with this stem (`DejaVuSans`, `NotoSansCJK-Regular`; case and an
 /// extension don't matter), wherever the system keeps its fonts. A font compiled in from
 /// craft-fonts is no file and gives `None`.

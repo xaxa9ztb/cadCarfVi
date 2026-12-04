@@ -89,6 +89,7 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.newtemplate", "New from Template...", &["File", "New from Template..."], None),
     ("ui.saveas", "Save As...", &[], None),
     ("ui.sample", "Open Sample Drawing", &["Help", "Open Sample Drawing"], None),
+    ("ui.fonts.load", "Load Fonts...", &["Format", "Load Fonts..."], None),
     ("ui.toggle.toolsets", "Tool Sets", &["Window", "Tool Sets"], Some("Cmd+3")),
     ("ui.panel.properties", "Properties Inspector", &["Window", "Properties Inspector"], Some("Cmd+1")),
     ("ui.panel.layers", "Layers Palette", &["Window", "Layers Palette"], None),
@@ -552,6 +553,14 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
             // in the Export to PDF dialog, then where to save.
             return Some(crate::publishdlg::open(app, crate::publishdlg::Mode::ExportPdf));
         }
+        // Format ▸ Load Fonts...: the host's font picker; the fonts arrive in a later frame.
+        "ui.fonts.load" => match &app.services.pick_fonts {
+            Some(pick) => {
+                pick();
+                Ok(Value::Null)
+            }
+            None => Err("Load Fonts: this build draws text with the fonts installed on this computer and the font folders in Options".to_string()),
+        },
         "ui.sample" => {
             let d = cadcraft_engine::sample::default_sample();
             app.session.open_drawing(d, "Bracket", None);
@@ -803,6 +812,10 @@ pub fn tree(app: &CadApp) -> Vec<(String, Vec<Entry>)> {
         }
     }
     for (id, label, menu, sc) in UI_COMMANDS {
+        // Only a host that can't read the computer's fonts (the web) offers to load them.
+        if *id == "ui.fonts.load" && app.services.pick_fonts.is_none() {
+            continue;
+        }
         if !menu.is_empty() {
             // The UCS icon is a setting of the drawing: off the menu's reach when none is open.
             let enabled = !id.starts_with("ui.toggle.ucsicon") || app.session.doc().is_ok();
