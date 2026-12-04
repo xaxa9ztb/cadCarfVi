@@ -2337,3 +2337,5 @@ menu	Modify	Hiệu chỉnh
 	Opened drawings have no file name: save them to keep them.	Bản vẽ mở ra chưa có tên tệp: hãy lưu lại để giữ chúng.
 	Later	Để sau
 	Keep the copies and ask again next time	Giữ các bản sao và hỏi lại lần sau
+	The app failed to start: {error}	Ứng dụng không khởi động được: {error}
+	A browser with WebGPU or WebGL2 is required.	Cần trình duyệt hỗ trợ WebGPU hoặc WebGL2.
