@@ -3,8 +3,13 @@ name: Windows build (portable ZIP + MSI)
 # Builds CADCraft for Windows x64 with packaging/windows/package.ps1 and publishes
 #   cadcraft-<version>-windows-x64-portable.zip  (unzip and run, no install)
 #   cadcraft-<version>-windows-x64.msi           (installer)
-# Push a tag such as v0.21.0-vi.1 to make a GitHub Release with both files, or run it by hand
-# (Actions > Windows build > Run workflow) to get them as a downloadable artifact.
+# Push a tag v<version> (the [workspace.package] version of Cargo.toml, e.g. v0.21.1) to make a GitHub
+# Release with both files and SHA256SUMS.txt, or run it by hand (Actions > Windows build > Run workflow)
+# to get them as a downloadable artifact.
+# Installed copies find a new release through Help > Check for Updates and the check at start-up, which
+# compare semver versions: a release is offered only when its plain X.Y.Z is higher than the running
+# copy's. A tag like v0.21.0-vi.2 sorts BEFORE 0.21.0 and is never offered, and the MSI keeps only X.Y.Z,
+# so the release job refuses a tag that is not exactly v<Cargo version> with no pre-release suffix.
 # The binaries are not code-signed (no signing secrets), so Windows SmartScreen may warn once.
 
 on:
@@ -25,6 +30,26 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+
+      # Before the long build: a release whose tag disagrees with the built version would never be
+      # offered to installed copies (see the header).
+      - name: Check the tag names the built version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          tag="$TAG"
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)
+          if [ -z "$version" ]; then
+            echo "::error::could not read [workspace.package] version from Cargo.toml"; exit 1
+          fi
+          case "$version" in
+            *-*|*+*) echo "::error::version $version has a pre-release or build suffix; installed copies would not be offered it. Use a plain X.Y.Z higher than the last release."; exit 1 ;;
+          esac
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::tag $tag does not match Cargo.toml version $version. Set [workspace.package] version to the new release (e.g. 0.21.1), commit, and tag v<that version>."; exit 1
+          fi
 
       - name: Rust toolchain
         shell: pwsh
@@ -48,6 +73,12 @@ jobs:
         env:
           DIST: ${{ github.workspace }}\dist\release
         run: pwsh packaging/windows/package.ps1 -Arch x64
+
+      # The quota-free update check (GitHub's releases/latest page) reads checksums from this list.
+      - name: Checksums
+        shell: bash
+        working-directory: dist/release
+        run: sha256sum -- *.msi *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         with:
