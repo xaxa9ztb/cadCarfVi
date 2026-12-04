@@ -125,6 +125,14 @@ chọn thư mục; dùng **OPFS/IndexedDB** cho autosave và danh sách tệp g�
   "Tiếng Việt" trong danh sách ngôn ngữ và tên lớp, tên bản vẽ có dấu vẫn hiện đúng.
 - Chữ tiếng Việt trong bản vẽ: phông nét đơn chưa có đủ ký tự riêng của tiếng Việt (ơ, ư, đ, ạ, ế…);
   ký tự thiếu được lấy từ phông dự phòng, trên web chính là phông nhúng này.
+- Phông CAD người Việt hay dùng: khi bản vẽ ghi Arial Unicode MS, Arial, Times New Roman, Tahoma,
+  Calibri… mà máy không có, chữ được vẽ bằng phông mở thay thế (Liberation, Arimo, Tinos, Carlito…,
+  cuối cùng là Be Vietnam Pro trên web) thay cho phông nét đơn (`ttf::find_substitute`). Arial Unicode MS
+  là phông có bản quyền nên không đóng gói; máy có sẵn thì dùng đúng phông đó.
+- Bản web có mục **Định dạng > Nạp phông chữ...** (TTF/OTF/TTC/SHX): người dùng nạp phông mình có bản
+  quyền (ví dụ Arial Unicode MS); phông được lưu trong bộ nhớ riêng của trình duyệt (OPFS, thư mục
+  `fonts/`) và tự nạp lại ở lần mở sau (`apps/cadcraft-web/src/font_store.rs`). Mở hoặc kéo thả tệp phông
+  cùng bản vẽ cũng được.
 - Phông dùng chung cho các ứng dụng Craft thường đặt ở storytold/craft-fonts, nhưng kho đó chưa có phông
   Latin nào đủ chữ tiếng Việt, nên bản tiếng Việt này để phông ngay trong kho.
 
