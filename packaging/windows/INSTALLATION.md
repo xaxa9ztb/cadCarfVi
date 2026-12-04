@@ -1,6 +1,7 @@
 # Windows installation policy checks
 
-New installations default to the current account under `Programs\ArtCraft\<App>`.
+New installations default to the current account under `Programs\CADVie` (`Program Files\CADVie`
+for everyone). Copies installed by earlier versions stay in `ArtCraft\CADCraft` when updated.
 The first setup page offers installation for everyone. Scope is selected before duplicate
 checks and directory costing. An update uses the existing context's remembered exact folder;
 `INSTALLFOLDER` supplied explicitly is never replaced. It is a secure MSI property so the

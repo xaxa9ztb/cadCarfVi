@@ -18,9 +18,7 @@
     <Property Id="ARPHELPLINK" Value="https://github.com/xaxa9ztb/cadCarfVi/issues" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="CraftSuiteFolder" Name="ArtCraft">
-        <Directory Id="INSTALLFOLDER" Name="CADCraft" />
-      </Directory>
+      <Directory Id="INSTALLFOLDER" Name="CADVie" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
     <!-- Per-machine (ALLUSERS=1), so this is the all-users (Public) desktop, like the Start Menu above. -->
