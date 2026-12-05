@@ -3,8 +3,6 @@ name: Windows build (portable ZIP + MSI)
 # Builds CADCraft for Windows x64 with packaging/windows/package.ps1 and publishes
 #   CADVie-<version>-windows-x64-portable.zip  (unzip and run, no install)
 #   CADVie-<version>-windows-x64.msi           (installer)
-# plus the same two files under their old cadcraft-<version>-… names, which copies installed
-# before 0.21.4 need to see the update (their update check only knows that name).
 
 # Push a tag v<version> (the [workspace.package] version of Cargo.toml, e.g. v0.21.1) to make a GitHub
 # Release with both files and SHA256SUMS.txt, or run it by hand (Actions > Windows build > Run workflow)
@@ -77,13 +75,6 @@ jobs:
           DIST: ${{ github.workspace }}\dist\release
         run: pwsh packaging/windows/package.ps1 -Arch x64
 
-      # Copies installed before 0.21.4 look for cadcraft-<version>-… files only: give them those
-      # names too, or they never offer this update. Drop this step once those copies have updated.
-      - name: Copies under the old file names
-        shell: bash
-        working-directory: dist/release
-        run: for f in CADVie-*.msi CADVie-*.zip; do cp -- "$f" "cadcraft-${f#CADVie-}"; done && ls -l
-
       # The quota-free update check (GitHub's releases/latest page) reads checksums from this list.
       - name: Checksums
         shell: bash
@@ -103,7 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = '${{ github.ref_name }}'
-          $notes = "Windows x64. Portable: the CADVie-…-portable.zip, unzip and run cadcraft.exe (settings stay in CADCraftData beside it). Installer: the CADVie-….msi. The cadcraft-… files are the same builds, for copies installed before 0.21.4 to update. Not code-signed: Windows SmartScreen may ask to confirm (More info > Run anyway)."
+          $notes = "Windows x64. Portable: the CADVie-…-portable.zip, unzip and run cadcraft.exe (settings stay in CADCraftData beside it). Installer: the CADVie-….msi. Not code-signed: Windows SmartScreen may ask to confirm (More info > Run anyway)."
           $files = Get-ChildItem dist/release/* -File | ForEach-Object FullName
           # A release made on the GitHub page (Releases > Draft a new release) already exists: add the files to it.
           gh release view $tag *> $null
