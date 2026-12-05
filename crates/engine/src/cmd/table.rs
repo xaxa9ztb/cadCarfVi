@@ -5,6 +5,7 @@ mod breaks;
 mod cells;
 pub(crate) mod formula;
 mod paste;
+mod xlsx;
 
 pub(crate) use cells::{recalc, tablestyle_cell_style};
 pub use paste::{MAX_PASTE_CELLS, is_tsv_table, parse_tsv};

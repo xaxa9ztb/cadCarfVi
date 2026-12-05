@@ -54,13 +54,16 @@ impl Default for TableBreak {
     }
 }
 
-/// A CSV file the table's cells come from (DATALINK).
+/// A CSV, tab-separated or Excel (.xlsx) file the table's cells come from (DATALINK).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DataLink {
     pub path: String,
     /// The first table row the file's rows fill.
     pub start_row: usize,
+    /// The worksheet of an Excel workbook (.xlsx) to read, by name; `None`: the first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<String>,
 }
 
 /// One part of a (broken) table: the rows it shows, top to bottom, and its insertion point.
