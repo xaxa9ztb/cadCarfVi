@@ -61,10 +61,20 @@ fn dsettings(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
     // gives the scroll area all of it, not the 420-point default or a height kept from a shorter
     // screen; the window still takes the height of its contents when they fit.
     let window = window.min_height(ctx.content_rect().height());
+    let jump = &mut app.ui.dsettings_section;
     window.show(ctx, |ui| {
+        // The sections, like tabs: each scrolls its part of the window into view.
+        ui.horizontal_wrapped(|ui| {
+            for section in SECTIONS {
+                if ui.button(crate::i18n::t(section)).clicked() {
+                    *jump = Some(section.to_string());
+                }
+            }
+        });
+        ui.separator();
         egui::ScrollArea::vertical().show(ui, |ui| {
             let s = &mut app.session.settings;
-            ui.heading(crate::tl!("Snap and Grid"));
+            section_heading(ui, jump, SNAP_AND_GRID);
             ui.checkbox(&mut s.snapmode, crate::tl!("Snap On (F9)"));
             // SNAPSTYL: the isometric snap and grid (ISODRAFT).
             ui.horizontal(|ui| {
@@ -97,7 +107,7 @@ fn dsettings(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
                 ui.add(egui::DragValue::new(&mut s.gridmajor).range(1..=100)).labelled_by(major_label.id);
             });
             ui.separator();
-            ui.heading(crate::tl!("Polar Tracking"));
+            section_heading(ui, jump, POLAR_TRACKING);
             ui.checkbox(&mut s.polarmode, crate::tl!("Polar Tracking On (F10)"));
             // POLARANG is held in radians and 15 or 30 come back as 14.999999999999998: round like
             // the additional angles, and write back only a newly picked angle.
@@ -117,31 +127,10 @@ fn dsettings(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
             }
             tracking_options(ui, s);
             ui.separator();
-            ui.heading(crate::tl!("Object Snap"));
-            let mut on = s.osmode & cadcraft_engine::snap::mode::OFF == 0;
-            if ui.checkbox(&mut on, crate::tl!("Object Snap On (F3)")).changed() {
-                if on {
-                    s.osmode &= !cadcraft_engine::snap::mode::OFF;
-                } else {
-                    s.osmode |= cadcraft_engine::snap::mode::OFF;
-                }
-            }
-            egui::Grid::new("osnap_grid").num_columns(2).show(ui, |ui| {
-                for (i, (bit, name)) in cadcraft_engine::snap::mode::ALL.iter().enumerate() {
-                    let mut v = s.osmode & bit != 0;
-                    if ui.checkbox(&mut v, crate::i18n::t(name)).changed() {
-                        if v {
-                            s.osmode |= bit;
-                        } else {
-                            s.osmode &= !bit;
-                        }
-                    }
-                    if i % 2 == 1 {
-                        ui.end_row();
-                    }
-                }
-            });
+            section_heading(ui, jump, OBJECT_SNAP);
+            object_snaps(ui, s);
             ui.separator();
+            section_heading(ui, jump, DYNAMIC_INPUT);
             ui.checkbox(&mut s.dynmode, crate::tl!("Enable Dynamic Input (F12)"));
             // Pointer input format for second and next points (DYNPIFORMAT, DYNPICOORDS).
             ui.indent("dynpi", |ui| {
@@ -167,6 +156,86 @@ fn dsettings(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
         if before != after {
             let _ = app.run("setvar", json!({ "name": name, "value": [after.x, after.y] }));
         }
+    }
+}
+
+/// The sections of Drafting Settings, by their English headings.
+const SNAP_AND_GRID: &str = "Snap and Grid";
+const POLAR_TRACKING: &str = "Polar Tracking";
+pub(crate) const OBJECT_SNAP: &str = "Object Snap";
+const DYNAMIC_INPUT: &str = "Dynamic Input";
+const SECTIONS: [&str; 4] = [SNAP_AND_GRID, POLAR_TRACKING, OBJECT_SNAP, DYNAMIC_INPUT];
+
+/// A section's heading, scrolled to the top of the window when `jump` asks for it.
+fn section_heading(ui: &mut egui::Ui, jump: &mut Option<String>, section: &str) {
+    let heading = ui.heading(crate::i18n::t(section));
+    if jump.as_deref() == Some(section) {
+        heading.scroll_to_me(Some(egui::Align::TOP));
+        *jump = None;
+    }
+}
+
+/// The object snap part of Drafting Settings: running snaps on (OSMODE bit 16384 clear), object
+/// snap tracking (F11), each mode with its marker in two columns, and buttons that tick or
+/// clear every mode.
+fn object_snaps(ui: &mut egui::Ui, s: &mut cadcraft_engine::Settings) {
+    use cadcraft_engine::snap::mode;
+    ui.horizontal(|ui| {
+        let mut on = s.osmode & mode::OFF == 0;
+        if ui.checkbox(&mut on, crate::tl!("Object Snap On (F3)")).changed() {
+            s.osmode ^= mode::OFF;
+        }
+        ui.add_space(24.0);
+        ui.checkbox(&mut s.otrack, crate::tl!("Object Snap Tracking On (F11)"));
+    });
+    ui.label(crate::tl!("Object snap modes"));
+    let all = mode::ALL.iter().fold(0, |acc, (bit, _)| acc | bit);
+    let half = mode::ALL.len().div_ceil(2);
+    let glyph = Tokens::get().text;
+    egui::Grid::new("osnap_grid").num_columns(4).spacing(vec2(6.0, 4.0)).show(ui, |ui| {
+        for row in 0..half {
+            for &(bit, name) in [mode::ALL.get(row), mode::ALL.get(row + half)].into_iter().flatten() {
+                let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+                paint_mode_glyph(ui.painter(), rect, bit, egui::Stroke::new(1.3, glyph));
+                let mut v = s.osmode & bit != 0;
+                if ui.checkbox(&mut v, crate::i18n::t(name)).changed() {
+                    s.osmode ^= bit;
+                }
+            }
+            ui.end_row();
+        }
+    });
+    ui.horizontal(|ui| {
+        if ui.button(crate::tl!("Select All")).clicked() {
+            s.osmode |= all;
+        }
+        if ui.button(crate::tl!("Clear All")).clicked() {
+            s.osmode &= !all;
+        }
+    });
+    ui.label(
+        RichText::new(crate::tl!(
+            "Tracking from a snap point: during a command, rest the cursor on the point until a small + marks it, then move away to follow its tracking lines. Rest on it again to let it go."
+        ))
+        .small(),
+    );
+}
+
+/// A mode's marker in `rect`, the shape the canvas shows on a point it snaps to. Extension and
+/// Parallel snap through tracking lines and have no marker of their own on the canvas, so they
+/// get a dash and two slanted strokes.
+fn paint_mode_glyph(p: &egui::Painter, rect: egui::Rect, bit: u32, st: egui::Stroke) {
+    use cadcraft_engine::snap::mode;
+    let (c, h) = (rect.center(), rect.width() / 2.0 - 2.0);
+    match bit {
+        mode::EXT => {
+            p.line_segment([c + vec2(-h, 0.0), c + vec2(h, 0.0)], st);
+        }
+        mode::PAR => {
+            p.line_segment([c + vec2(-h, h), c + vec2(-h * 0.2, -h)], st);
+            p.line_segment([c + vec2(h * 0.2, h), c + vec2(h, -h)], st);
+        }
+        _ => crate::canvas::snap_glyph(p, c, bit, h, st),
     }
 }
 

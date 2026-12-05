@@ -49,6 +49,7 @@ mod native_windows;
 mod offset_clicks;
 mod options_dialog;
 mod options_right_click;
+mod osnap_settings;
 mod page_setup_paper_units;
 mod parameters_rename;
 mod pdf_import_dialog;

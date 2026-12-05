@@ -39,6 +39,25 @@ fn drafting_settings_menu_opens_the_dialog() {
     assert_eq!(app.session.settings.gridmajor, 10);
 }
 
+/// Typed, OSNAP and its aliases open Drafting Settings at its object snaps, as in AutoCAD; F3 and
+/// the status bar button (which pass parameters) still only toggle the running snaps.
+#[test]
+fn typed_osnap_opens_the_settings_and_f3_toggles() {
+    let (mut app, _) = app();
+    let osmode = app.session.settings.osmode;
+    for typed in ["OSNAP", "OS", "DDOSNAP"] {
+        app.ui.dialog = None;
+        app.cmdline(typed);
+        assert_eq!(app.ui.dialog.as_deref(), Some("dsettings"), "{typed}");
+        assert!(app.ui.dsettings_section.is_some(), "{typed} opens at no section");
+    }
+    assert_eq!(app.session.settings.osmode, osmode, "opening the settings changed the snaps");
+    app.ui.dialog = None;
+    menus::run_transparent(&mut app, "osnap");
+    assert!(app.ui.dialog.is_none());
+    assert_ne!(app.session.settings.osmode, osmode, "F3 no longer toggles the snaps");
+}
+
 #[test]
 fn properties_menu_shows_the_palette() {
     let (mut app, _) = app();
