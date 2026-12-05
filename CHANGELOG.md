@@ -5,6 +5,43 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.6 (2026-12-05)
+
+### Tính năng và cải tiến
+
+- Sửa lỗi bảng Tool Sets: nút bánh răng của các nhóm và nút chuyển Việt/Anh bị đẩy ra ngoài mép bảng nên bấm không được; hàng nút của nhóm Xuất giờ tự xuống dòng. (#40)
+- Không thay đổi gì với người dùng (chỉ sửa test). (#42)
+- Hạ tầng: mỗi PR giờ tự chạy bộ test giao diện (ui-egui) để lỗi giao diện không lọt vào bản phát hành. (#41)
+- Lệnh mới TEXTALIGN (TA): dóng thẳng hàng nhiều chữ theo cột hoặc hàng (trái, giữa, phải) và chia đều khoảng cách hoặc theo khoảng cách nhập vào. (#43)
+- Lệnh mới JUSTIFYTEXT: đổi điểm căn lề của nhiều chữ (TEXT, MTEXT, ATTDEF) mà chữ không bị nhảy vị trí, kể cả chữ xoay. (#43)
+- Lệnh mới TXTEXP: phá chữ thành các nét line và polyline. (#43)
+- Lệnh mới TCIRCLE: đóng khung tròn, khung oval hoặc khung chữ nhật quanh từng chữ, kích thước theo từng chữ hoặc bằng nhau. (#43)
+- Lệnh mới TCOUNT: đánh số thứ tự tự động cho các chữ (từ trên xuống, từ trái sang, hoặc theo thứ tự chọn), ghi đè, thêm trước, thêm sau hoặc thay thế. (#43)
+- Các lệnh này nằm ở menu Tools > Công cụ bổ sung > Chữ. (#43)
+- LAYISO: gọi lệnh khi chưa chọn gì thì lệnh hỏi chọn đối tượng trên màn hình, không còn báo lỗi; thêm chế độ khóa (mờ) các layer khác thay vì tắt. (#45)
+- Lệnh mới PDFATTACH (menu Insert > Nền PDF...): chèn một trang PDF làm nền để đồ lại nét. Trang PDF nằm trên layer riêng "PDF underlay", được khóa sẵn nên hiện mờ, bắt điểm được nhưng không sửa nhầm. Lệnh ATTACH với file .pdf cũng dùng cách này. PDF dạng ảnh scan chưa hiện được (dùng IMAGEATTACH với file ảnh). (#45)
+- DATALINK cho bảng (TABLE) đọc được file Excel .xlsx, chọn được sheet theo tên; ô có công thức lấy kết quả Excel đã tính. (#45)
+- Ô sửa chữ nhiều dòng (MTEXT, bấm đúp vào chữ) giờ nằm đúng tại điểm chèn trên bản vẽ, chữ hiện đúng chiều cao đang đặt và to nhỏ theo mức thu phóng, nền và màu chữ giống bản vẽ. (#46)
+- Thước chỉnh lề và tab nằm ngay trên khung chữ; khung không đặt chiều rộng thì tự giãn theo chữ gõ vào. (#46)
+- Các công cụ định dạng (phông, cỡ chữ, đậm, nghiêng, gạch chân, màu, căn lề, danh sách, ký hiệu) cùng nút OK / Hủy chuyển lên dải "Trình soạn thảo chữ" riêng ở mép trên vùng vẽ. (#46)
+- Bấm chuột ra ngoài khung chữ trên bản vẽ sẽ giữ chữ và đóng trình sửa (như Ctrl+Enter). (#46)
+- Ô sửa chữ một dòng (TEXT, kích thước) cũng hiện chữ đúng cỡ thật và màu của bản vẽ. (#46)
+- Gõ lệnh OS (OSNAP) giờ mở hộp thoại Drafting Settings ngay phần Bắt điểm như AutoCAD; phím F3 và nút trên thanh trạng thái vẫn bật/tắt bắt điểm. (#44)
+- Phần Bắt điểm có thêm ô "Bật dò theo điểm bắt (F11)", biểu tượng cho từng chế độ, xếp hai cột như AutoCAD, và nút "Chọn tất cả" / "Bỏ chọn hết". (#44)
+- Đầu hộp thoại có các nút chuyển nhanh tới từng phần: Snap và lưới, Dò theo góc cực, Bắt điểm, Nhập động. (#44)
+- Thêm lệnh MODEL để từ layout gõ lệnh quay về tab Model. Biến TILEMODE (1: Model, 0: layout dùng gần nhất) và CTAB (tên tab) giờ đặt được như AutoCAD. (#47)
+- Layout1 và Layout2 của bản vẽ mới tự có một viewport vừa vùng in, hiện toàn bộ bản vẽ, khi mở lần đầu hoặc khi in, nên in hay xuất PDF không còn ra trang trắng. Đặt LAYOUTCREATEVIEWPORT = 0 nếu muốn layout mới để trống. (#47)
+
+### Bản Windows và phát hành
+
+- Bản phát hành CADVie 0.21.6: thêm các lệnh TEXTALIGN, JUSTIFYTEXT, TXTEXP, TCIRCLE, TCOUNT, PDFATTACH; DATALINK đọc file Excel; LAYISO chọn đối tượng trên màn hình; hộp thoại cài đặt bắt điểm; sửa chữ tại chỗ như AutoCAD; lệnh MODEL và viewport cho Layout1. (#48)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.5 (d78cb26)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.5...v0.21.6
+
 ## v0.21.5 (2026-12-05)
 
 ### Tính năng và cải tiến
