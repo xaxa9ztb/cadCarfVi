@@ -2346,3 +2346,24 @@ menu	Modify	Hiệu chỉnh
 	Get the desktop edition: faster, works offline, opens files from your computer	Tải bản máy tính: chạy nhanh hơn, dùng được khi không có mạng, mở tệp ngay trên máy
 	Download for Windows: installer	Tải bản Windows: cài đặt
 	Download for Windows: portable	Tải bản Windows: portable
+	Pick the window's corners on the layout	Chọn hai góc cửa sổ in trên layout
+	A layout's plot area is set in the Page Setup Manager	Vùng in của layout được đặt trong Trình quản lý thiết lập trang
+	Report a Problem…	Báo lỗi…
+	Report a Problem	Báo lỗi
+	Report this Problem…	Báo lỗi này…
+	Tell the developers what went wrong. The app adds its version, your system and its recent log, so the problem can be found.	Hãy cho nhà phát triển biết điều gì không ổn. Ứng dụng tự thêm phiên bản, thông tin hệ thống và nhật ký gần đây để dễ tìm ra lỗi.
+	What happened? What were you doing? (optional)	Chuyện gì đã xảy ra? Bạn đang làm gì lúc đó? (không bắt buộc)
+	Include the recent log	Kèm nhật ký gần đây
+	Include the recent command history	Kèm lịch sử lệnh gần đây
+	Include the internal error	Kèm thông tin lỗi nội bộ
+	What will be sent	Nội dung sẽ được gửi
+	Send opens a new issue on the project's GitHub page in your browser; you need a GitHub account. Nothing is sent until you submit it there. Read the report first: it can contain file names from your commands.	Nút Gửi mở trang tạo issue mới trên GitHub của dự án trong trình duyệt; bạn cần có tài khoản GitHub. Chưa có gì được gửi cho đến khi bạn bấm gửi trên trang đó. Hãy đọc lại báo cáo trước: nó có thể chứa tên tệp trong các lệnh bạn đã dùng.
+	Send on GitHub…	Gửi qua GitHub…
+	Copy Report	Sao chép báo cáo
+	Save Report…	Lưu báo cáo…
+	The report was too long for the page, so it was copied: paste it into the issue.	Báo cáo quá dài so với trang nên đã được sao chép: hãy dán vào issue.
+	The issue page opened in your browser. Press Submit there to send the report.	Trang issue đã mở trong trình duyệt. Bấm Submit ở đó để gửi báo cáo.
+	The report was copied to the clipboard.	Đã sao chép báo cáo vào bộ nhớ tạm.
+	There is no file dialog here: copy the report instead.	Không có hộp thoại lưu tệp ở đây: hãy sao chép báo cáo.
+	The report was saved: {file}	Đã lưu báo cáo: {file}
+	Could not save the report: {error}	Không lưu được báo cáo: {error}

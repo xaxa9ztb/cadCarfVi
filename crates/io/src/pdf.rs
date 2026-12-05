@@ -548,13 +548,13 @@ struct SheetPage {
 /// saved setup.
 pub(crate) fn with_saved_setup(d: &Drawing, space: &Space, o: &PdfOptions) -> PdfOptions {
     let mut o = o.clone();
-    let Some(page) = space.layout().and_then(|n| d.layout(n)).map(|l| &l.page) else { return o };
+    let Some((name, page)) = space.layout().and_then(|n| d.layout(n)).map(|l| (&l.name, &l.page)) else { return o };
     // An explicit `fit: false` without a `scale` asks for the plain 1:1 plot of the sheet.
     if o.fit == Some(false) && o.scale.is_none() {
         o.window = None;
         return o;
     }
-    let saved = paper::saved_plot(page);
+    let saved = paper::saved_layout_plot(d, name, page);
     // A layout is plotted over its own sheet: only its saved window applies, not one in the options.
     o.window = saved.window;
     // An explicit scale beats a saved scale to fit (the scale is ignored while fitting).
@@ -1130,6 +1130,18 @@ mod saved_setup_tests {
         d.layouts.iter_mut().find(|l| l.name == "L1").unwrap().page.plot_area = "layout".into();
         let m = map(&d, json!({}));
         assert_eq!((m.s, m.from, m.to), (1.0, Vec2::ZERO, Vec2::ZERO));
+    }
+
+    /// A saved "extents" area plots the layout's extents at the saved scale, centred, not the
+    /// sheet from its origin.
+    #[test]
+    fn a_layout_plots_its_extents_at_its_saved_scale() {
+        let mut d = drawing(false, 0.3394);
+        d.layouts.iter_mut().find(|l| l.name == "L1").unwrap().page.plot_area = "extents".into();
+        let m = map(&d, json!({}));
+        assert!((m.s - 0.3394).abs() < 1e-12, "{}", m.s);
+        let extents = d.extents(&Space::Paper("L1".into()));
+        assert!(m.from.dist(extents.center()) < 1e-6 && m.to.dist(Vec2::new(148.5, 105.0)) < 1e-9, "{:?} {:?}", m.from, m.to);
     }
 
     /// An explicit `scale` beats a saved scale to fit, in the PDF as in the preview.

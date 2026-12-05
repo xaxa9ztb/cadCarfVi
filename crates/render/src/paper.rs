@@ -436,15 +436,28 @@ pub struct SavedPlot {
 }
 
 /// The saved plot settings of `page`. A layout plotted over its whole sheet ("layout" plot area)
-/// has nothing to fit, so scale to fit only counts for a window or the extents.
+/// has nothing to fit, so scale to fit only counts for a window or the extents. A "display" area
+/// plots the view stored in the plot window when the page setup chose it.
 pub fn saved_plot(page: &PageSetup) -> SavedPlot {
     let [x1, y1, x2, y2] = page.plot_window;
-    let window = (page.plot_area.eq_ignore_ascii_case("window") && [x1, y1, x2, y2].iter().all(|v| v.is_finite()))
+    let windowed = page.plot_area.eq_ignore_ascii_case("window") || page.plot_area.eq_ignore_ascii_case("display");
+    let window = (windowed && [x1, y1, x2, y2].iter().all(|v| v.is_finite()))
         .then(|| Bounds2::new(Vec2::new(x1, y1), Vec2::new(x2, y2)))
         .filter(|w| w.width() > 0.0 && w.height() > 0.0);
     let fit = page.scale_to_fit && (window.is_some() || page.plot_area.eq_ignore_ascii_case("extents"));
     let scale = Some(page.scale).filter(|s| !page.scale_to_fit && s.is_finite() && *s > 0.0 && (*s - 1.0).abs() > 1e-9);
     SavedPlot { window, fit, scale, center: page.center }
+}
+
+/// [`saved_plot`] for the layout `name` of `d`: an "extents" plot area covers the layout's
+/// current extents, as a window, so it plots them at the saved scale as well as fitted.
+pub fn saved_layout_plot(d: &Drawing, name: &str, page: &PageSetup) -> SavedPlot {
+    let mut saved = saved_plot(page);
+    if saved.window.is_none() && page.plot_area.eq_ignore_ascii_case("extents") {
+        let b = d.extents(&cadcraft_doc::Space::Paper(name.to_string()));
+        saved.window = (b.min.is_finite() && b.max.is_finite() && b.width() > 0.0 && b.height() > 0.0).then_some(b);
+    }
+    saved
 }
 
 #[cfg(test)]

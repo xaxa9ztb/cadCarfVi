@@ -452,7 +452,10 @@ fn run_preview(s: &mut Session, p: &Value) -> Result<Value> {
     // A layout's saved page setup (plot window, scale to fit, scale, centring) applies unless the call says otherwise (#2493).
     // An explicit `fit: false` without a `scale` asks for the plain 1:1 plot.
     let plain = p.get("fit").and_then(Value::as_bool) == Some(false) && p.get("scale").is_none();
-    let saved = if space.is_paper() && !plain { cadcraft_render::paper::saved_plot(&page) } else { Default::default() };
+    let saved = match space.layout() {
+        Some(name) if !plain => cadcraft_render::paper::saved_layout_plot(d, name, &page),
+        _ => Default::default(),
+    };
     let sheet = Sheet::from_page(&page, paper::page_unit_mm(d, &page));
     let lineweights = p.get("lineweights").and_then(Value::as_bool).unwrap_or(if space.is_paper() { page.lineweights } else { true });
     let transparency = super::plotters::plot_transparency(s, p).unwrap_or(page.plot_transparency);
