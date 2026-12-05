@@ -5,6 +5,36 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.5 (2026-12-05)
+
+### Tính năng và cải tiến
+
+- Cửa sổ Giới thiệu bỏ tab "Người đóng góp" (danh sách đó là người đóng góp cho CADCraft, không phải CADVie). (#36)
+- Ribbon có thể thu gọn: nút ở cuối hàng thẻ lần lượt chuyển Ribbon đầy đủ → chỉ nút nhóm → chỉ tên nhóm → chỉ thẻ; mũi tên bên cạnh cho chọn thẳng một kiểu hoặc đóng Ribbon. (#37)
+- Khi Ribbon đã thu gọn, bấm vào thẻ hoặc nút nhóm sẽ mở các công cụ dạng bảng nổi; bảng tự đóng khi chọn lệnh, nhấn Esc hoặc bấm ra ngoài. Nhấp đúp vào thẻ để chuyển qua lại giữa đầy đủ và thu gọn. (#37)
+- Gõ lệnh RIBBON để hiện và RIBBONCLOSE để ẩn Ribbon. Kiểu thu gọn được nhớ cho lần mở sau (cả bản Windows và bản web). (#37)
+- Sửa block tại chỗ như AutoCAD: chọn một block, bấm chuột phải > "Sửa block tại chỗ" (hoặc gõ REFEDIT) để mở hộp thoại "Sửa tham chiếu tại chỗ", chọn cấp block lồng nhau có xem trước, rồi chọn tự động lấy mọi đối tượng hoặc tự chọn đối tượng cần sửa. Phần còn lại của bản vẽ được làm mờ. (#38)
+- Khi đang sửa block tại chỗ, menu chuột phải có thêm: Thêm vào / Bỏ khỏi tập làm việc, Lưu chỉnh sửa tham chiếu, Bỏ chỉnh sửa tham chiếu. (#38)
+
+### Việt hóa
+
+- Bản vẽ cũ dùng font tiếng Việt TCVN3 hoặc VNI (vnromans.shx, .VnTime, VNI-Times…) giờ hiện đúng chữ tiếng Việt ngay cả khi máy không có font đó, trên cả bản Windows và bản web. Có font gốc thì phần mềm vẫn dùng font gốc. (#35)
+
+### Bản Windows và phát hành
+
+- Bản phát hành chỉ còn các tệp tên `CADVie-…`, không kèm bản sao tên `cadcraft-…` nữa. (#33)
+- README hướng dẫn bỏ chặn (Unblock) tệp ZIP trước khi giải nén, để Windows không chặn bản portable. (#34)
+- README dùng tên tệp phát hành mới `CADVie-<phiên bản>-windows-x64.msi` / `-portable.zip` và có liên kết tới bản web. (#34)
+- README bỏ các liên kết tới lộ trình và danh sách việc còn thiếu của CADCraft; phần build và phát hành chuyển xuống cuối. (#34)
+- Bản phát hành CADVie 0.21.5: sửa block tại chỗ như AutoCAD, thu gọn Ribbon, hiển thị chữ gõ bằng font TCVN3/VNI, README mới (ghi chú bỏ chặn tệp ZIP). (#39)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.4 (2c83f61)
+- Add files via upload (aac7695)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.4...v0.21.5
+
 ## v0.21.4 (2026-12-05)
 
 ### Bản Windows và phát hành
