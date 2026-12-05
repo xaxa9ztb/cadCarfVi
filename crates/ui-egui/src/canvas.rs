@@ -727,12 +727,18 @@ struct DoubleClickContext<'a> {
 
 fn handle_double_click(app: &mut CadApp, ctx: DoubleClickContext<'_>) -> Option<bool> {
     let DoubleClickContext { inside, double, hover, xf, xf_paper, scale, active_viewport, active_clip } = ctx;
-    if inside
-        && double
-        && !app.session.prompting()
-        && matches!(app.session.layout_space(), cadcraft_doc::Space::Paper(_))
-        && let Some(hp) = hover
+    let Some(hp) = hover.filter(|_| inside && double) else { return Some(false) };
+    let layout = matches!(app.session.layout_space(), cadcraft_doc::Space::Paper(_));
+    // On the sheet itself (paper space, no viewport active) a text, block or hatch drawn on the
+    // sheet is edited as in model space; only elsewhere does the double-click enter the viewport
+    // under it. Checked first, or the viewport switch below took every double-click on a layout.
+    if layout
+        && app.session.state().is_ok_and(|st| st.mspace.is_none())
+        && let Some(r) = edit_object_at(app, xf.to_world(hp), scale)
     {
+        return r;
+    }
+    if layout && !app.session.prompting() {
         let pp = xf_paper.to_world(hp);
         let in_rect = |v: &cadcraft_doc::Viewport| (pp.x - v.center.x).abs() <= v.width / 2.0 && (pp.y - v.center.y).abs() <= v.height / 2.0;
         let in_active = active_viewport.as_ref().is_some_and(|v| active_clip.as_ref().map_or(in_rect(v), |c| c.contains(pp)));
@@ -749,43 +755,31 @@ fn handle_double_click(app: &mut CadApp, ctx: DoubleClickContext<'_>) -> Option<
             return None;
         }
     }
-    // Double-click text to edit it, as in AutoCAD: TEXTEDIT with that object already picked.
-    if inside
-        && double
-        && app.session.running.is_none()
-        && let Some(hp) = hover
-        && edit_text_at(app, xf.to_world(hp))
-    {
+    edit_object_at(app, xf.to_world(hp), scale).unwrap_or(Some(false))
+}
+
+/// Double-click edits of the object at world point `w` (no command running): text in TEXTEDIT, a
+/// block reference ([`edit_block_at`]), a hatch in the Hatch Edit dialog. `None` when there is no
+/// such object; otherwise what [`handle_double_click`] returns: `Some(true)` for the hatch dialog,
+/// whose click is used up (it must not also start a grip edit on the hatch's centre grip).
+fn edit_object_at(app: &mut CadApp, w: Vec2, scale: f64) -> Option<Option<bool>> {
+    if app.session.running.is_some() {
         return None;
     }
-
-    // Double-click a block reference to edit it (Attribute Editor, REFEDIT or the Block Editor).
-    if inside
-        && double
-        && app.session.running.is_none()
-        && let Some(hp) = hover
-        && edit_block_at(app, xf.to_world(hp), scale)
-    {
+    // Double-click text to edit it, as in AutoCAD: TEXTEDIT with that object already picked.
+    if edit_text_at(app, w) {
+        return Some(None);
+    }
+    // A block reference: Attribute Editor, REFEDIT or the Block Editor.
+    if edit_block_at(app, w, scale) {
         app.session.pending_window = None;
         app.canvas.press = None;
-        return None;
+        return Some(None);
     }
-
-    let mut hatch_dialog = false;
-    // Double-click a hatch (no command running) to edit it in the Hatch Edit dialog. The click is
-    // used up: it must not also start a grip edit on the hatch's centre grip below.
-    if inside
-        && double
-        && app.session.running.is_none()
-        && let Some(hp) = hover
-        && let Some(h) = hatch_at(app, xf.to_world(hp), scale)
-    {
-        app.session.set_selection(vec![h]);
-        crate::hatchdlg::open_edit(app);
-        hatch_dialog = true;
-    }
-
-    Some(hatch_dialog)
+    let h = hatch_at(app, w, scale)?;
+    app.session.set_selection(vec![h]);
+    crate::hatchdlg::open_edit(app);
+    Some(Some(true))
 }
 
 fn update_canvas_cursor(
