@@ -5,6 +5,28 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.8 (2026-12-06)
+
+### Tính năng và cải tiến
+
+- Bấm đúp vào chữ để sửa ngay tại dòng đó, như AutoCAD: ô sửa nằm đúng điểm chèn, chữ to nhỏ theo mức thu phóng, có thước ngay trên khung chữ, nền và màu chữ giống bản vẽ. (#54)
+- Khi đang sửa chữ, Ribbon tự mở tab "Trình soạn thảo chữ" chứa phông, cỡ chữ, đậm, nghiêng, gạch chân, màu, căn lề, danh sách, ký hiệu, cùng nút "Đóng trình soạn thảo chữ" và Hủy. Khi Ribbon tắt, các công cụ này nằm ngay trên khung chữ. (#54)
+- Bấm chuột ra ngoài khung chữ trên bản vẽ sẽ giữ chữ và đóng trình sửa, như Ctrl+Enter. (#54)
+- Đã khắc phục lỗi treo của lần thử trước (bản 0.21.6): cỡ chữ trong ô sửa được làm tròn theo bậc và tối đa 96pt, nên zoom lại gần hay zoom tới lui liên tục không còn làm chương trình đứng. (#54)
+- Hộp thoại kiểm tra cập nhật ghi "của Mr Tung" thay cho "của ArtCraft". (#55)
+- Cửa sổ Giới thiệu ghi "Phát triển bởi Mr Tung" kèm link dự án; bỏ tên CADCraft/ArtCraft. (#55)
+- Thông tin file cadcraft.exe và bộ cài MSI (Nhà phát hành, Bản quyền) ghi Mr Tung. (#55)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.8. (#56)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.7 (f1a6369)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.7...v0.21.8
+
 ## v0.21.7 (2026-12-05)
 
 ### Tính năng và cải tiến
