@@ -35,10 +35,10 @@
   <a href="#cadvie-có-gì-khác">Có gì khác</a> ·
   <a href="#tải-về">Tải về</a> ·
   <a href="#tính-năng">Tính năng</a> ·
-  <a href="#bắt-đầu-nhanh">Bắt đầu nhanh</a> ·
   <a href="#chạy-trên-trình-duyệt">Chạy trên web</a> ·
   <a href="#chữ-tiếng-việt">Chữ tiếng Việt</a> ·
   <a href="#dòng-lệnh-và-tự-động-hoá">Tự động hoá</a> ·
+  <a href="#tự-build-từ-mã-nguồn">Tự build</a> ·
   <a href="#giấy-phép-và-nguồn-gốc">Giấy phép</a>
 </p>
 
@@ -68,22 +68,36 @@ blocks.delete {"name": "CUA_DI", "references": "erase"}
 ## Tải về
 
 Tải bản mới nhất ở trang **[Releases](https://github.com/xaxa9ztb/cadCarfVi/releases)**
-(`<ver>` là số phiên bản; tên tệp vẫn giữ chữ `cadcraft` để bản cũ cập nhật được):
+(`<ver>` là số phiên bản), hoặc dùng ngay **bản web** không cần cài:
+**[xaxa9ztb.github.io/cadCarfVi](https://xaxa9ztb.github.io/cadCarfVi/)**.
 
 | Bản | Tệp | Ghi chú |
 |---|---|---|
-| Windows x64, bản cài | `cadcraft-<ver>-windows-x64.msi` | Cài vào `%LOCALAPPDATA%\Programs\CADVie` (hoặc `Program Files\CADVie` khi cài cho mọi người dùng), thêm vào menu Start, có tuỳ chọn tạo lối tắt Desktop. Bản đã cài từ trước giữ nguyên thư mục cũ khi cập nhật. |
-| Windows x64, portable | `cadcraft-<ver>-windows-x64-portable.zip` | Giải nén rồi chạy `cadcraft.exe`, không cần cài |
+| Windows x64, bản cài | `CADVie-<ver>-windows-x64.msi` | Cài vào `%LOCALAPPDATA%\Programs\CADVie` (hoặc `Program Files\CADVie` khi cài cho mọi người dùng), thêm vào menu Start, có tuỳ chọn tạo lối tắt Desktop. Bản đã cài từ trước giữ nguyên thư mục cũ khi cập nhật. |
+| Windows x64, portable | `CADVie-<ver>-windows-x64-portable.zip` | Bỏ chặn (xem bên dưới), giải nén rồi chạy `cadcraft.exe`, không cần cài |
 
 > [!WARNING]
-> Các tệp **chưa được ký số**, nên lần đầu chạy Windows SmartScreen có thể cảnh báo: bấm
-> **More info ▸ Run anyway**. Chỉ tải từ trang Releases của `xaxa9ztb/cadCarfVi`.
+> **Bỏ chặn tệp ZIP trước khi giải nén.** Các tệp **chưa được ký số**, nên Windows đánh dấu tệp tải
+> từ Internet và có thể chặn bản portable không cho chạy. Trước khi giải nén:
+>
+> 1. Bấm chuột phải vào tệp `CADVie-<ver>-windows-x64-portable.zip` ▸ **Properties** (Thuộc tính).
+> 2. Ở thẻ **General**, tích ô **Unblock** (Bỏ chặn) ở cuối, rồi bấm **OK**.
+> 3. Sau đó mới giải nén và chạy `cadcraft.exe`.
+>
+> Nếu đã giải nén trước khi bỏ chặn, hãy xoá thư mục vừa giải nén, bỏ chặn tệp ZIP rồi giải nén lại.
+> Khi chạy bản cài `.msi` hoặc `cadcraft.exe` lần đầu, Windows SmartScreen có thể vẫn cảnh báo: bấm
+> **More info ▸ Run anyway** (Thông tin thêm ▸ Vẫn chạy). Máy cơ quan vẫn bị chặn thì hãy dùng
+> [bản web](https://xaxa9ztb.github.io/cadCarfVi/) hoặc nhờ bộ phận IT cho phép.
+> Chỉ tải từ trang Releases của `xaxa9ztb/cadCarfVi`.
+
+Bản **0.21.3 trở về trước** có thể không tự cập nhật được lên các bản mới (do tên tệp đã đổi):
+hãy tải bản mới một lần theo cách trên, các lần sau sẽ được báo bình thường.
 
 CADVie chưa phát hành sẵn bản macOS, Linux hay FreeBSD. Trên các hệ này, hãy tự build theo mục
-[Bắt đầu nhanh](#bắt-đầu-nhanh).
+[Tự build từ mã nguồn](#tự-build-từ-mã-nguồn).
 
 **Cài im lặng** (cho quản trị hệ thống):
-`msiexec /i cadcraft-<ver>-windows-x64.msi /qn DESKTOPSHORTCUT=1` (thêm `ALLUSERS=1` từ cửa sổ lệnh
+`msiexec /i CADVie-<ver>-windows-x64.msi /qn DESKTOPSHORTCUT=1` (thêm `ALLUSERS=1` từ cửa sổ lệnh
 quyền Administrator để cài cho mọi người dùng).
 
 **Nếu không mở được trên Windows:** bản desktop mặc định dùng DirectX 12. Với một số driver đồ hoạ,
@@ -117,51 +131,16 @@ CADVie đang được phát triển. Bảng dưới chỉ liệt kê những gì
 | Tệp | Đọc/ghi DXF và DWG (qua thư viện mã nguồn mở acadrust); xuất PDF, SVG, PNG. Đối tượng chưa hỗ trợ không được giữ khi lưu: xem [docs/file-format-parity.md](docs/file-format-parity.md) |
 | Layout và in | Layout, viewport, MSPACE/PSPACE, page setup, PLOT, EXPORTPDF, PUBLISH |
 | Tham số | Ràng buộc hình học và kích thước, AUTOCONSTRAIN, PARAMETERS |
-| Ngôn ngữ | Tiếng Việt (mặc định), tiếng Anh và hơn 20 ngôn ngữ khác |
+| Ngôn ngữ | Tiếng Việt (mặc định), tiếng Anh và khoảng 20 ngôn ngữ khác |
 | Tự động hoá | `cadcraft-cli`, MCP server, kênh điều khiển JSON, AutoLISP |
-
-Danh sách việc còn thiếu (tiếng Anh): [ROADMAP.md](ROADMAP.md), [docs/gaps.md](docs/gaps.md).
-
-## Bắt đầu nhanh
-
-Cần Rust 1.95 trở lên.
-
-```sh
-git clone https://github.com/xaxa9ztb/cadCarfVi
-cd cadCarfVi
-cargo run --release -p cadcraft -- --sample       # mở bản vẽ mẫu
-```
-
-Thử gõ ở dòng lệnh:
-
-```text
-line 0,0 @10,0 @0,5 c          tam giác kín
-circle 5,2 1                    đường tròn
-offset 0.25                     rồi chọn đường tròn và một phía
-zoom e                          xem toàn bộ bản vẽ
-```
-
-Tên gói Rust và tệp chạy vẫn là `cadcraft` để giữ tương thích với mã gốc.
-
-**Đóng gói Windows** (cần [WiX 5](https://wixtoolset.org/)): `pwsh packaging/windows/package.ps1 -Arch x64`,
-hoặc chạy workflow **Actions ▸ Windows build** trên GitHub.
-
-**Phát hành bản mới**, để các máy đã cài nhận được thông báo:
-
-1. Tăng `version` trong `[workspace.package]` của `Cargo.toml` lên số **X.Y.Z thuần** cao hơn bản trước,
-   chạy `cargo update -w` rồi commit.
-2. Đẩy tag đúng số đó, ví dụ `git tag v0.21.1 && git push origin v0.21.1`. Workflow sẽ tạo Release kèm
-   `.msi`, `.zip` và `SHA256SUMS.txt`.
-
-> [!IMPORTANT]
-> Không dùng hậu tố như `v0.21.0-vi.2`: theo semver, số đó **nhỏ hơn** `0.21.0` nên máy đã cài không
-> được báo. Workflow sẽ dừng nếu tag khác `v<version trong Cargo.toml>`.
 
 ## Chạy trên trình duyệt
 
-Bản WebAssembly (`apps/cadcraft-web`) dùng chung mã với bản desktop và chạy hoàn toàn trong trình
-duyệt; chỉ cần một host tệp tĩnh. Bản web mở và lưu được DWG ngay trong trình duyệt, tệp không gửi
-lên máy chủ nào.
+Mở **[xaxa9ztb.github.io/cadCarfVi](https://xaxa9ztb.github.io/cadCarfVi/)** là dùng được, không
+cần cài. Bản web dùng chung mã với bản desktop và chạy hoàn toàn trong trình duyệt: mở và lưu được
+DWG/DXF ngay trên máy, tệp không gửi lên máy chủ nào.
+
+Tự chạy hoặc tự host bản web (`apps/cadcraft-web`, chỉ cần một host tệp tĩnh):
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -207,6 +186,41 @@ cadcraft-cli mcp --automation-read-root ~/work --automation-write-root ~/work/ou
 
 Tài liệu (tiếng Anh): [CLI](docs/cli.md), [MCP](docs/mcp.md), [kênh điều khiển](docs/control-protocol.md),
 [LISP, script, alias](docs/customization.md), [kiến trúc](docs/architecture.md).
+
+## Tự build từ mã nguồn
+
+Cần Rust 1.95 trở lên.
+
+```sh
+git clone https://github.com/xaxa9ztb/cadCarfVi
+cd cadCarfVi
+cargo run --release -p cadcraft -- --sample       # mở bản vẽ mẫu
+```
+
+Thử gõ ở dòng lệnh:
+
+```text
+line 0,0 @10,0 @0,5 c          tam giác kín
+circle 5,2 1                    đường tròn
+offset 0.25                     rồi chọn đường tròn và một phía
+zoom e                          xem toàn bộ bản vẽ
+```
+
+Tên gói Rust và tệp chạy vẫn là `cadcraft` để giữ tương thích với mã gốc.
+
+**Đóng gói Windows** (cần [WiX 5](https://wixtoolset.org/)): `pwsh packaging/windows/package.ps1 -Arch x64`,
+hoặc chạy workflow **Actions ▸ Windows build** trên GitHub.
+
+**Phát hành bản mới**, để các máy đã cài nhận được thông báo:
+
+1. Tăng `version` trong `[workspace.package]` của `Cargo.toml` lên số **X.Y.Z thuần** cao hơn bản trước,
+   chạy `cargo update -w` rồi commit.
+2. Đẩy tag đúng số đó, ví dụ `git tag v0.21.1 && git push origin v0.21.1`. Workflow sẽ tạo Release kèm
+   `.msi`, `.zip` và `SHA256SUMS.txt`.
+
+> [!IMPORTANT]
+> Không dùng hậu tố như `v0.21.0-vi.2`: theo semver, số đó **nhỏ hơn** `0.21.0` nên máy đã cài không
+> được báo. Workflow sẽ dừng nếu tag khác `v<version trong Cargo.toml>`.
 
 ## Giấy phép và nguồn gốc
 
