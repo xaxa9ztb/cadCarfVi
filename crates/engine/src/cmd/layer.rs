@@ -873,6 +873,8 @@ mod tests {
         s.execute("line", &json!({ "points": [[0, 0], [1, 1]] })).unwrap();
         s.execute("selectall", &json!({})).unwrap();
         s.execute("block", &json!({ "name": "Part", "base": [0, 0], "keep": "delete" })).unwrap();
+        // Only the entities the test draws: the layout starts empty.
+        s.execute("setvar", &json!({ "name": "LAYOUTCREATEVIEWPORT", "value": 0 })).unwrap();
         s.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
         s.execute("line", &json!({ "points": [[0, 0], [1, 1]] })).unwrap();
         s.execute("layer.set", &json!({ "name": "A", "newName": "B" })).unwrap();

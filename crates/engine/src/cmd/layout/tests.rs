@@ -57,6 +57,8 @@ fn rename_keeps_the_active_layout_whatever_its_case() {
 #[test]
 fn rename_copy_delete() {
     let mut s = session_with_model();
+    // Checks MVIEW's viewports alone, in layouts that start empty.
+    s.execute("setvar", &json!({"name": "LAYOUTCREATEVIEWPORT", "value": 0})).unwrap();
     s.execute("layout.set", &json!({"name": "Layout1"})).unwrap();
     s.execute("layout.rename", &json!({"to": "Sheet A"})).unwrap();
     assert_eq!(s.space(), Space::Paper("Sheet A".into()));
@@ -234,6 +236,8 @@ fn cancelling_new_layout_keeps_a_tab_chosen_meanwhile() {
 #[test]
 fn mview_arrangements_and_interactive() {
     let mut s = session_with_model();
+    // Checks MVIEW's viewports alone, in layouts that start empty.
+    s.execute("setvar", &json!({"name": "LAYOUTCREATEVIEWPORT", "value": 0})).unwrap();
     assert!(s.execute("mview", &json!({"p1": [0, 0], "p2": [1, 1]})).is_err(), "not in model space");
     s.execute("mview", &json!({"layout": "Layout2", "count": 4})).unwrap();
     assert_eq!(viewports(&s, "Layout2").len(), 4);
@@ -270,6 +274,8 @@ fn mview_arrangements_and_interactive() {
 #[test]
 fn viewport_scale_lock_and_layers() {
     let mut s = session_with_model();
+    // Checks MVIEW's viewports alone, in layouts that start empty.
+    s.execute("setvar", &json!({"name": "LAYOUTCREATEVIEWPORT", "value": 0})).unwrap();
     s.execute("layout.set", &json!({"name": "Layout1"})).unwrap();
     let r = s.execute("mview", &json!({"p1": [1, 1], "p2": [5, 4]})).unwrap();
     let h = r["viewports"][0].as_str().unwrap().to_string();
@@ -786,4 +792,41 @@ fn layout_set_falls_back_to_sheet_when_all_layers_hidden() {
     assert!((v.center.x - expected_center.x).abs() < 1e-6, "center.x={}", v.center.x);
     assert!((v.center.y - expected_center.y).abs() < 1e-6, "center.y={}", v.center.y);
     assert!((v.height - expected_height).abs() < 1e-6, "height={}", v.height);
+}
+
+#[test]
+fn new_drawing_layout_gets_a_viewport_when_first_shown() {
+    let mut s = session_with_model();
+    assert!(viewports(&s, "Layout1").is_empty());
+    s.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
+    let vps = viewports(&s, "Layout1");
+    assert_eq!(vps.len(), 1, "a new drawing's Layout1 plots the model, not a blank sheet");
+    let (_, v) = &vps[0];
+    assert!(v.view_center.near(Vec2::new(50.0, 22.5), 1e-6), "zoomed to the model extents");
+    // Erased by the user, it doesn't come back on the next visit.
+    s.execute("erase", &json!({ "handles": [vps[0].0.hex()] })).unwrap();
+    s.execute("model", &json!({})).unwrap();
+    s.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
+    assert!(viewports(&s, "Layout1").is_empty());
+    // LAYOUTCREATEVIEWPORT 0 leaves a new layout empty.
+    s.execute("setvar", &json!({ "name": "LAYOUTCREATEVIEWPORT", "value": 0 })).unwrap();
+    s.execute("layout.set", &json!({ "name": "Layout2" })).unwrap();
+    assert!(viewports(&s, "Layout2").is_empty());
+}
+
+#[test]
+fn model_command_and_tilemode_switch_tabs() {
+    let mut s = session_with_model();
+    s.execute("layout.set", &json!({ "name": "Layout2" })).unwrap();
+    s.execute("model", &json!({})).unwrap();
+    assert_eq!(s.layout_space(), Space::Model);
+    // TILEMODE 0 goes back to the layout that was current last.
+    s.execute("setvar", &json!({ "name": "TILEMODE", "value": 0 })).unwrap();
+    assert_eq!(s.layout_space(), Space::Paper("Layout2".into()));
+    s.execute("setvar", &json!({ "name": "TILEMODE", "value": 1 })).unwrap();
+    assert_eq!(s.layout_space(), Space::Model);
+    s.execute("setvar", &json!({ "name": "CTAB", "value": "Layout1" })).unwrap();
+    assert_eq!(s.layout_space(), Space::Paper("Layout1".into()));
+    assert!(s.execute("setvar", &json!({ "name": "TILEMODE", "value": 2 })).is_err());
+    assert!(s.execute("setvar", &json!({ "name": "CTAB", "value": "Nope" })).is_err());
 }

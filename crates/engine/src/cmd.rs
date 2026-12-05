@@ -57,6 +57,7 @@ pub use txt2mtxt::Txt2MtxtOptions;
 mod ucs;
 mod utility;
 mod view;
+pub(crate) use view::{layout_for_tilemode, run_layout_set};
 
 pub mod curves;
 pub mod helpers;

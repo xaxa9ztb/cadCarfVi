@@ -22,6 +22,9 @@ fn viewport_set_after_mview_uses_the_returned_handle() {
     let out = run(&[
         "run",
         "--metric",
+        // Layout1 starts empty, so MVIEW's viewport is the drawing's first new object.
+        "--cmd",
+        r#"setvar {"name":"LAYOUTCREATEVIEWPORT","value":0}"#,
         "--cmd",
         r#"layout.set {"name":"Layout1"}"#,
         "--cmd",

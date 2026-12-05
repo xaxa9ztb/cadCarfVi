@@ -23,6 +23,8 @@ fn drawing() -> Session {
     line_on(&mut s, "B", 2.0);
     s.execute("layer.current", &json!({ "name": "0" })).unwrap();
     s.execute("insert", &json!({ "name": "Part", "at": [5, 5] })).unwrap();
+    // The viewport this test checks is its own MVIEW one: the layout starts empty.
+    s.execute("setvar", &json!({ "name": "LAYOUTCREATEVIEWPORT", "value": 0 })).unwrap();
     s.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
     line_on(&mut s, "A", 3.0);
     s.execute("layer.current", &json!({ "name": "0" })).unwrap();

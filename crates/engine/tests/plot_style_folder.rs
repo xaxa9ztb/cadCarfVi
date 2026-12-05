@@ -323,3 +323,18 @@ fn a_folder_rename_that_cant_remove_the_old_file_keeps_one_copy() {
     assert_eq!(source(&mut s, "stuck.ctb").as_deref(), Some("folder"), "the table keeps its old name");
     assert!(source(&mut s, "freed.ctb").is_none(), "and isn't held twice");
 }
+
+/// A new drawing's layout plotted before it was ever shown gets its viewport first, as AutoCAD
+/// sets a layout up, so the sheet shows the model instead of coming out blank.
+#[test]
+fn plotting_an_unvisited_layout_gives_it_a_viewport() {
+    let mut s = with_io();
+    s.cmdline("line 0,0 100,0").unwrap();
+    s.cmdline("").unwrap();
+    let viewports = |s: &Session| {
+        s.doc().unwrap().layout("Layout2").unwrap().entities.iter().filter(|e| matches!(e.kind, cadcraft_doc::EntityKind::Viewport(_))).count()
+    };
+    assert_eq!(viewports(&s), 0);
+    s.execute("plot", &json!({"layout": "Layout2"})).unwrap();
+    assert_eq!(viewports(&s), 1);
+}

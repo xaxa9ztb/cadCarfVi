@@ -145,6 +145,7 @@ pub const NO_FILES: &[&str] = &[
     "view.set",
     "view.get",
     "layout.set",
+    "model",
     "view",
     "-vports",
     "vports.activate",

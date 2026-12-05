@@ -41,6 +41,9 @@ pub struct DocState {
     /// MSPACE: the layout viewport whose model space is being edited (None = paper space).
     pub mspace: Option<Handle>,
     pub views: Vec<(Space, View)>,
+    /// The layout that was current before the Model tab was shown last: TILEMODE 0 goes back to
+    /// it, as in AutoCAD. Kept with the open drawing only.
+    pub(crate) last_layout: Option<String>,
     pub view_history: Vec<View>,
     pub uid: u64,
     /// The drawing is saved as binary DXF (it was opened from one, or last saved as one).
@@ -86,6 +89,7 @@ impl DocState {
             tiles: ModelTiles::default(),
             mspace: None,
             views: Vec::new(),
+            last_layout: None,
             view_history: Vec::new(),
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             binary_dxf: false,

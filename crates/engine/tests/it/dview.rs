@@ -181,6 +181,8 @@ fn a_dviewblock_of_the_drawings_own_is_previewed() {
 /// A layout with one viewport, `(session, viewport handle)`.
 fn layout_session() -> (Session, Handle) {
     let mut s = session();
+    // The viewport this test checks is its own MVIEW one: the layout starts empty.
+    s.execute("setvar", &json!({ "name": "LAYOUTCREATEVIEWPORT", "value": 0 })).unwrap();
     s.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
     let r = s.execute("mview", &json!({ "p1": [20, 20], "p2": [220, 120] })).unwrap();
     let h = Handle::parse_hex(r["viewports"][0].as_str().unwrap()).unwrap();

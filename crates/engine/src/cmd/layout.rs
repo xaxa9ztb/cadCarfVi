@@ -389,6 +389,27 @@ fn run_new(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "name": name, "viewport": vp }))
 }
 
+/// Set up layout `name` the first time it is shown or plotted, as AutoCAD does with
+/// LAYOUTCREATEVIEWPORT on: a layout that holds nothing yet (a new drawing's Layout1 and Layout2)
+/// gets one viewport over the printable area, zoomed to the model extents, so it doesn't plot as
+/// a blank sheet. A layout that was already shown in this session (it has a view) is left alone,
+/// so a viewport the user erased doesn't come back. Returns the new viewport.
+pub(crate) fn init_layout(s: &mut Session, name: &str) -> Result<Option<Handle>> {
+    if !s.settings.layoutcreateviewport {
+        return Ok(None);
+    }
+    let space = Space::Paper(name.to_string());
+    let st = s.state()?;
+    if st.block_edit.is_some() || st.views.iter().any(|(sp, _)| sp == &space) {
+        return Ok(None);
+    }
+    if !st.doc.layout(name).is_some_and(|l| l.entities.iter().next().is_none()) {
+        return Ok(None);
+    }
+    let rect = printable(s, name)?;
+    Ok(add_viewports(s, &space, rect, 1, "")?.first().copied())
+}
+
 /// Zoom viewport `h` to the model area `w`.
 fn show_window(s: &mut Session, h: Handle, w: Bounds2) -> Result<()> {
     s.doc_mut()?.modify_entity(h, |e| {
@@ -1050,6 +1071,20 @@ fn plot_sheets(cmd: &str, d: &cadcraft_doc::Drawing, v: &Value) -> Result<Vec<St
 /// `layers?: bool` (drawing layers as PDF layers, default on), `offLayers?: bool` (layers that
 /// are off on hidden PDF layers), `links?: [{handle, url}]` (hyperlinks) and `title?`.
 fn run_plot(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
+    // A plot that fails or is refused leaves the drawing as it was, also the viewport an unvisited
+    // layout got for it.
+    let before = s.state()?.doc.clone();
+    let r = plot_sheet(s, p, cmd);
+    if r.is_err()
+        && let Ok(st) = s.state_mut()
+        && !std::sync::Arc::ptr_eq(&before, &st.doc)
+    {
+        st.restore_drawing(before);
+    }
+    r
+}
+
+fn plot_sheet(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
     let hook = io().and_then(|h| h.plot).ok_or_else(|| bad(cmd, "plotting is not available in this build"))?;
     // Checked here for a clear error; the plotter resolves the names the same way.
     let sheets = p.get("layouts").map(|v| plot_sheets(cmd, s.doc()?, v)).transpose()?;
@@ -1077,6 +1112,9 @@ fn run_plot(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
             _ => s.space(),
         },
     };
+    if let Space::Paper(n) = &space {
+        init_layout(s, n)?;
+    }
     let mut opts = if p.is_object() { p.clone() } else { json!({}) };
     if let Some(raw) = p.get("offset") {
         let values = raw
