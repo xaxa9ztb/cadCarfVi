@@ -58,15 +58,16 @@ jobs:
           cat >> "$body" <<'TXT'
           ### Cài đặt trên Windows
 
-          - Bản di động (.zip): giải nén rồi chạy `cadcraft.exe`; thiết lập được lưu trong thư mục `CADCraftData` cạnh nó.
-          - Bộ cài (.msi): chạy để cài như ứng dụng bình thường.
+          - Bản di động (`CADVie-…-portable.zip`): giải nén rồi chạy `cadcraft.exe`; thiết lập được lưu trong thư mục `CADCraftData` cạnh nó.
+          - Bộ cài (`CADVie-….msi`): chạy để cài như ứng dụng bình thường.
+          - Các tệp `cadcraft-…` là cùng bản build, chỉ để các bản đã cài trước 0.21.4 nhận được cập nhật; hãy tải tệp `CADVie-…`.
           - Tệp chưa được ký số nên Windows SmartScreen có thể hỏi lại một lần: chọn "More info" rồi "Run anyway".
           - Bản đã cài tự báo khi có phiên bản mới (Trợ giúp ▸ Kiểm tra cập nhật…).
           TXT
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release edit "$TAG" --notes-file "$body"
           else
-            gh release create "$TAG" --verify-tag --title "CADCraft $TAG" --notes-file "$body"
+            gh release create "$TAG" --verify-tag --title "CADVie $TAG" --notes-file "$body"
           fi
 
       - name: Add the notes to CHANGELOG.md
