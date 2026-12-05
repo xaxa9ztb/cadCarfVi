@@ -158,6 +158,29 @@ fn refset_adds_and_removes_objects() {
 }
 
 #[test]
+fn an_empty_working_set_picks_faded_objects_and_keeps_the_rest() {
+    let (mut s, a, _) = setup();
+    let r = s.execute("refedit", &json!({ "handle": a, "objects": "none" })).unwrap();
+    assert!(handles(&r).is_empty());
+    assert_eq!(r["faded"], 2, "the whole block stands faded");
+    // Pick the faded line into the set and move it; the circle is left alone.
+    let line = {
+        let d = s.doc().unwrap();
+        let re = d.refedit.as_ref().unwrap();
+        re.ghosts.iter().map(|(g, _)| *g).find(|g| matches!(d.entity(*g).unwrap().kind, EntityKind::Line(_))).unwrap().hex()
+    };
+    let rs = s.execute("refset", &json!({ "add": [line] })).unwrap();
+    let work: Vec<String> = rs["working"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+    assert_eq!(work.len(), 1);
+    s.execute("move", &json!({ "handles": work, "delta": [0, 5] })).unwrap();
+    s.execute("refclose", &json!({})).unwrap();
+    let d = s.doc().unwrap();
+    let b = d.block("B").unwrap();
+    assert_eq!(b.entities.len(), 2, "the faded circle stays in the block");
+    assert!(block_lines(d, "B").iter().all(|(p, _)| p.y > 4.0), "the picked line was moved");
+}
+
+#[test]
 fn a_block_that_would_contain_itself_is_refused_and_the_edit_survives() {
     let (mut s, a, _) = setup();
     s.execute("refedit", &json!({ "handle": a })).unwrap();

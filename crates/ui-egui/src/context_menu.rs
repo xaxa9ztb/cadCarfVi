@@ -64,6 +64,9 @@ pub const SNAP: &str = "snap:";
 pub const DIM_STYLE: &str = "dimstyle:";
 /// Precision ▸ item: the selected dimensions show this many decimal places (an override).
 pub const DIM_PRECISION: &str = "dimprecision:";
+/// While a reference is edited in place: the working set and closing the edit
+/// ([`crate::refeditdlg::act`]).
+pub const REFEDIT: &str = "refedit:";
 
 fn item(app: &CadApp, id: &str, label: Option<&str>) -> Option<Entry> {
     let spec = find_command(id)?;
@@ -117,6 +120,19 @@ pub fn entries(app: &CadApp) -> Vec<Vec<Entry>> {
     if app.session.state().is_ok_and(|st| st.block_edit.is_some()) {
         push(&mut groups, items(app, &["bsave", "bsaveas", "bclose"]));
     }
+    // Editing a reference in place: the working set, then save or discard the edit.
+    if app.session.state().is_ok_and(|st| st.doc.refedit.is_some()) {
+        let entry = |label: &str, what: &str| Entry::Item { label: label.into(), id: format!("{REFEDIT}{what}"), shortcut: None, enabled: true };
+        push(
+            &mut groups,
+            vec![
+                entry("Add to Working Set", "add"),
+                entry("Remove from Working Set", "remove"),
+                entry("Save Reference Edits", "save"),
+                entry("Discard Reference Edits", "discard"),
+            ],
+        );
+    }
     let mut clip: Vec<Entry> = sub("Clipboard", items(app, CLIPBOARD)).into_iter().collect();
     clip.extend(sub("Isolate", items(app, ISOLATE)));
     push(&mut groups, clip);
@@ -151,8 +167,10 @@ fn object_commands(app: &CadApp) -> Vec<(&'static str, Option<&'static str>)> {
     }
     match &first.kind {
         EntityKind::Text(_) | EntityKind::MText(_) | EntityKind::AttDef(_) => vec![("textedit", None)],
-        EntityKind::Insert(_) => {
-            let mut v = vec![("bedit", None), ("refedit", None)];
+        EntityKind::Insert(i) => {
+            // AutoCAD's wording: a block is edited in place, an xref too.
+            let xref = d.block(&i.block).is_some_and(|b| b.xref_path.is_some()) || i.block.contains('|');
+            let mut v = vec![("bedit", None), ("refedit", Some(if xref { "Edit Xref In-place" } else { "Edit Block In-place" }))];
             if ents.iter().any(|e| matches!(&e.kind, EntityKind::Insert(i) if i.attribs.iter().any(|a| !a.constant))) {
                 v.push(("attedit", Some("Edit Attributes...")));
             }
@@ -311,6 +329,8 @@ pub fn choose(app: &mut CadApp, id: &str) {
     } else if id.starts_with("textedit:") {
         // The Edit Text window of the single selected text object; the id carries the handle.
         app.ui.dialog = Some(id.to_string());
+    } else if let Some(what) = id.strip_prefix(REFEDIT) {
+        crate::refeditdlg::act(app, what);
     } else if let Some(name) = id.strip_prefix(DIM_STYLE) {
         let hs: Vec<String> = app.session.selection().iter().map(|h| h.hex()).collect();
         let _ = app.run("properties.set", json!({ "handles": hs, "dimStyle": name }));

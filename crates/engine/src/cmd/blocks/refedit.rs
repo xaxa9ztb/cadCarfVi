@@ -50,7 +50,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("refedit", "Edit Reference In-Place", run_refedit)
             .menu(&["Tools", "Xref and Block In-place Editing", "Edit Reference In-Place"])
             .alias(&["-refedit"])
-            .params("{handle? | handles? | name? (a block or xref reference, default the selection), path?: [handles of nested block references, outermost first] | nested?: block name (the first nested reference to it), objects?: [block object handles] (default all)} → {block, insert, working: [handles], faded, path, xref?: {name, file, version: its $ACADVER, binary}}. Editing an xref writes its file back on REFCLOSE Save, in the version and form it was read in (refused for versions CADCraft does not write, such as R12).")
+            .params("{handle? | handles? | name? (a block or xref reference, default the selection), path?: [handles of nested block references, outermost first] | nested?: block name (the first nested reference to it), objects?: [block object handles] | \"all\" (default) | \"none\" (an empty working set: the whole block faded, objects added with REFSET)} → {block, insert, working: [handles], faded, path, xref?: {name, file, version: its $ACADVER, binary}}. Editing an xref writes its file back on REFCLOSE Save, in the version and form it was read in (refused for versions CADCraft does not write, such as R12).")
             .enabled(has_doc)
             .interactive(|_| Ok(Box::new(RefeditM::default()))),
         CommandSpec::new("refedit.levels", "Reference Nesting Levels", run_levels)
@@ -431,6 +431,9 @@ fn run_refedit(s: &mut Session, p: &Value) -> Result<Value> {
     let chosen: Option<HashSet<Handle>> = match p.get("objects") {
         None | Some(Value::Null) => None,
         Some(Value::String(a)) if a.eq_ignore_ascii_case("all") => None,
+        // An empty working set: the whole block stands faded, and objects are picked into the
+        // set with REFSET (the Reference Edit dialog's "Prompt to select nested objects").
+        Some(Value::String(a)) if a.eq_ignore_ascii_case("none") => Some(HashSet::new()),
         Some(Value::Array(a)) => {
             let mut set = HashSet::new();
             for v in a {
@@ -445,7 +448,7 @@ fn run_refedit(s: &mut Session, p: &Value) -> Result<Value> {
             }
             Some(set)
         }
-        Some(v) => return Err(bad("refedit", format!("`objects` must be \"all\" or an array of handles, got {v}"))),
+        Some(v) => return Err(bad("refedit", format!("`objects` must be \"all\", \"none\" or an array of handles, got {v}"))),
     };
     let was_visible = d.entity(ih).is_some_and(|e| e.common.visible);
     let mut r = RefEdit {

@@ -82,6 +82,7 @@ pub mod parametric;
 pub mod plotstyles;
 pub mod publishdlg;
 pub mod quick;
+pub mod refeditdlg;
 pub mod ribbon;
 pub mod save_changed;
 pub mod save_loss;
@@ -490,6 +491,8 @@ pub struct CadApp {
     pub attedit: attedit::State,
     /// The Edit Block Definition dialog ([`bedit`]).
     pub bedit: bedit::State,
+    /// The Reference Edit dialog ([`refeditdlg`]).
+    pub refedit_dlg: refeditdlg::State,
     /// The Write Block dialog ([`wblock`]).
     pub wblock: wblock::State,
     /// A file dialog shown with [`Services::start_pick`]: its answer, and what to do with it.
@@ -571,6 +574,7 @@ impl CadApp {
             array_dlg: None,
             attedit: attedit::State::default(),
             bedit: bedit::State::default(),
+            refedit_dlg: refeditdlg::State::default(),
             wblock: wblock::State::default(),
             #[cfg(not(target_arch = "wasm32"))]
             updates_rt: updates_ui::Runtime::default(),
