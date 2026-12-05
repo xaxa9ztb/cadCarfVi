@@ -105,6 +105,9 @@ pub struct DisplayList {
     /// The paper sheet when the list was built for a layout (paper space); the UI draws the
     /// white sheet, its shadow and the printable-area outline from it.
     pub sheet: Option<Sheet>,
+    /// Where the sheet lies when the layout's page setup places the plot (a window or its
+    /// extents); `None` when it is at `(0,0)..size`.
+    pub sheet_frame: Option<crate::paper::SheetFrame>,
     /// Block contents expanded while building (see [`MAX_BLOCK_EXPANSION`]).
     pub expanded: usize,
     /// The block-expansion budget, the point budget ([`crate::MAX_DISPLAY_POINTS`]) or the

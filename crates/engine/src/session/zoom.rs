@@ -9,7 +9,8 @@ impl Session {
         if let Space::Paper(name) = self.space()
             && let Some(sheet) = cadcraft_render::sheet(d, &name)
         {
-            return Ok(sheet.bounds());
+            // Where the page setup places the sheet, when it plots a window or the extents.
+            return Ok(cadcraft_render::paper::sheet_frame(d, &name).map_or(sheet.bounds(), |f| f.paper));
         }
         let lo = d.header.point("LIMMIN").map(|p| p.xy()).unwrap_or(Vec2::ZERO);
         let hi = d.header.point("LIMMAX").map(|p| p.xy()).unwrap_or(Vec2::new(12.0, 9.0));

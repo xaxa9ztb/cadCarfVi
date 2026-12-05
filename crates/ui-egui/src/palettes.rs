@@ -28,6 +28,7 @@ pub const DRAFTING: &[(&str, &[Tool], &[Tool])] = &[
         "Export",
         &[
             (Icon::ExportPdf, "exportpdf", "Export to PDF..."),
+            (Icon::PageSetup, "pagesetup", "Page Setup Manager"),
             (Icon::Plot, "plot", "Print"),
             (Icon::Publish, "publish", "Batch Publish"),
             (Icon::Language, LANGUAGE_SWITCH, "Language"),
@@ -519,6 +520,7 @@ pub const MODELING: &[(&str, &[Tool], &[Tool])] = &[
         "Export",
         &[
             (Icon::ExportPdf, "exportpdf", "Export to PDF..."),
+            (Icon::PageSetup, "pagesetup", "Page Setup Manager"),
             (Icon::Plot, "plot", "Print"),
             (Icon::Publish, "publish", "Batch Publish"),
             (Icon::Language, LANGUAGE_SWITCH, "Language"),

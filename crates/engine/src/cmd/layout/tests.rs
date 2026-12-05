@@ -369,6 +369,10 @@ fn pagesetup_paper_table() {
     assert_eq!(r["page"]["plotArea"], "extents");
     let r = s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": "Layout"})).unwrap();
     assert_eq!(r["page"]["plotArea"], "layout");
+    // One plot style table for every layout at once, and nothing else with it.
+    s.execute("pagesetup", &json!({"allLayouts": true, "plotStyleTable": "monochrome.stb"})).unwrap();
+    assert!(s.doc().unwrap().layouts.iter().all(|l| l.page.plot_style_table == "monochrome.stb"));
+    assert!(s.execute("pagesetup", &json!({"allLayouts": true, "plotStyleTable": "monochrome.ctb", "paper": "A4"})).is_err());
     let report = s.execute("pagesetup", &Value::Null).unwrap();
     assert!(report["papers"].as_array().unwrap().len() >= 10);
     s.execute("pagesetup", &json!({"layout": "Layout2", "width": 500, "height": 300})).unwrap();

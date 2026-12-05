@@ -85,7 +85,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("pagesetup", "Page Setup Manager...", run_pagesetup)
             .menu(&["File", "Page Setup Manager..."])
             .params(
-                "{layout?: current, device?: plotter name (PLOTTERMANAGER) | \"None\", paper?: the device's paper | \"A4\"|\"A3\"|\"Letter\"|\"ANSI B\"|\"B4 (JIS)\"|\"Japanese Postcard\"|…, width?, height? (mm), landscape?, paperUnits?: \"mm\"|\"inches\" (one paper-space unit on the layout), margins?: [l,b,r,t] mm, lineweights?, plotArea?: layout|extents|display (the layout's view now)|window, window?: [[x1,y1],[x2,y2]] paper units (with plotArea window), scale?, scaleToFit?, center?, plotStyleTable?: \"monochrome.ctb\"|\"grayscale.ctb\"|\"default.ctb\"|\"None\"|…, displayPlotStyles?: bool, plotTransparency?: bool}; layout \"Model\" keeps only plotStyleTable",
+                "{layout?: current, device?: plotter name (PLOTTERMANAGER) | \"None\", paper?: the device's paper | \"A4\"|\"A3\"|\"Letter\"|\"ANSI B\"|\"B4 (JIS)\"|\"Japanese Postcard\"|…, width?, height? (mm), landscape?, paperUnits?: \"mm\"|\"inches\" (one paper-space unit on the layout), margins?: [l,b,r,t] mm, lineweights?, plotArea?: layout|extents|display (the layout's view now)|window, window?: [[x1,y1],[x2,y2]] paper units (with plotArea window), scale?, scaleToFit?, center?, plotStyleTable?: \"monochrome.ctb\"|\"grayscale.ctb\"|\"default.ctb\"|\"None\"|…, displayPlotStyles?: bool, plotTransparency?: bool, allLayouts?: true (with plotStyleTable only: sets it on every layout)}; layout \"Model\" keeps only plotStyleTable",
             ),
         // PLOT and EXPORTPDF are undoable for what a plot keeps in the drawing (a folder table's
         // copy, Model's table); a plot that changes nothing leaves no undo step.
@@ -822,6 +822,25 @@ fn run_pagesetup(s: &mut Session, p: &Value) -> Result<Value> {
         "plotTransparency",
     ];
     let changes = keys.iter().any(|k| p.get(k).is_some());
+    // One plot style table for every layout at once.
+    if p.get("allLayouts").and_then(Value::as_bool) == Some(true) {
+        if let Some(k) = keys.iter().find(|k| **k != "plotStyleTable" && p.get(**k).is_some()) {
+            return Err(bad(cmd, format!("`allLayouts` sets only `plotStyleTable`, not `{k}`")));
+        }
+        let table: String =
+            str_param(p, "plotStyleTable").ok_or_else(|| bad(cmd, "`allLayouts` needs `plotStyleTable`"))?.chars().take(260).collect();
+        let d = s.doc()?;
+        let differ = d.layouts.iter().filter(|l| l.page.plot_style_table != table).count();
+        if differ > 0 {
+            let d = s.doc_mut()?;
+            for l in d.layouts.iter_mut() {
+                l.page.plot_style_table = table.clone();
+            }
+            plotstyle::keep_folder_copy(d, &table);
+            s.touch();
+        }
+        return Ok(json!({ "plotStyleTable": table, "layouts": s.doc()?.layouts.len(), "changed": differ }));
+    }
     // Model keeps only its plot style table (the rest of its plot settings are chosen per plot).
     if str_param(p, "layout").is_some_and(|n| n.eq_ignore_ascii_case("model")) {
         if let Some(k) = keys.iter().find(|k| **k != "plotStyleTable" && p.get(**k).is_some()) {
