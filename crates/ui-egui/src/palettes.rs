@@ -402,11 +402,14 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                     });
                     if !collapsed {
                         ui.add_space(4.0);
-                        // Large icons.
+                        // Large icons, wrapped onto a second row rather than widening the
+                        // column: a row wider than the panel pushes every category's gear and
+                        // the row's last button past the panel's edge, where they can't be
+                        // clicked.
                         if !large.is_empty() {
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.add_space(8.0);
-                                ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+                                ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
                                 for (icon, cmd, tip) in large.iter() {
                                     if hidden(cmd) {
                                         continue;
@@ -418,6 +421,13 @@ pub fn toolsets(app: &mut CadApp, ui: &mut egui::Ui) {
                                     } else {
                                         tip
                                     };
+                                    // Each button sits in its own child Ui, which can't wrap the
+                                    // row itself, and the scroll area's width follows its
+                                    // content, so wrap by hand at the panel's own edge.
+                                    if ui.cursor().min.x + 40.0 > body.right() {
+                                        ui.end_row();
+                                        ui.add_space(8.0);
+                                    }
                                     ui.add_enabled_ui(command_known(cmd), |ui| {
                                         if icons::button(ui, *icon, 40.0, tip, false).clicked() {
                                             clicked = Some(cmd.to_string());
