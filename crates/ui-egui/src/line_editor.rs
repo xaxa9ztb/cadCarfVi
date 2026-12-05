@@ -12,9 +12,6 @@ use egui::{Color32, FontId, Key, LayerId, RichText, Stroke, pos2};
 use crate::CadApp;
 use crate::theme::Tokens;
 
-/// Smallest and largest size of the text in the box, in points: readable at any zoom.
-const MIN_PX: f32 = 13.0;
-const MAX_PX: f32 = 36.0;
 /// The box's margin around the text, in points.
 const MARGIN: f32 = 3.0;
 
@@ -69,7 +66,9 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
     let height = if mt.height > 0.0 && mt.height.is_finite() { mt.height } else { 0.2 };
     let text_px = (height * scale) as f32;
     let text_px = if text_px.is_finite() { text_px.clamp(0.0, 10_000.0) } else { 0.0 };
-    let px = text_px.clamp(MIN_PX, MAX_PX);
+    // The letters are the text's own size on screen, as in the MTEXT editor.
+    let px = crate::mtext_editor::font_size(height, scale);
+    let (bg, ink) = crate::mtext_editor::drawing_colors(app, &t);
     let font = FontId::proportional(px);
     let typed_w = ctx.layer_painter(LayerId::background()).layout_no_wrap(st.text.clone(), font.clone(), Color32::WHITE).size().x;
     // The text as drawn on screen (one line of text): the box covers it, for every justification.
@@ -78,7 +77,7 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
         egui::Rect::from_points(&corners.map(|(cx, cy)| x.to_screen(cadcraft_geom::Vec2::new(cx, cy))))
     });
     let drawn = drawn.filter(|r| r.is_finite() && r.is_positive());
-    let width = (typed_w.max(drawn.map_or(0.0, |r| r.width())) + 2.0 * px).clamp(120.0, (rect.width() * 0.9).max(120.0));
+    let width = (typed_w.max(drawn.map_or(0.0, |r| r.width())) + px).clamp(40.0, (rect.width() * 0.9).max(120.0));
     // Without drawn extents the box sits over the text by its justification: left, centre or
     // right, and top, middle or baseline. Rotation is ignored while editing, as in the MTEXT editor.
     let code = mt.attach.clamp(1, 9) - 1;
@@ -103,10 +102,12 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
     let area = egui::Area::new(egui::Id::unique("line_editor_area"))
         .default_width(width + 2.0 * MARGIN)
         .order(egui::Order::Foreground)
+        // Opaque from its first frame: a fading box would show the text it covers through it.
+        .fade_in(false)
         .fixed_pos(pos2(x, y))
         .show(ctx, |ui| {
             egui::Frame::NONE
-                .fill(t.panel)
+                .fill(bg)
                 .stroke(Stroke::new(1.0, t.accent))
                 .inner_margin(egui::Margin::symmetric(MARGIN as i8, pad_y.round() as i8))
                 .show(ui, |ui| {
@@ -122,7 +123,7 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
                     let out = egui::TextEdit::singleline(&mut st.text)
                         .id(edit_id())
                         .font(font)
-                        .text_color(t.text)
+                        .text_color(ink)
                         .frame(egui::Frame::NONE)
                         .desired_width(width)
                         .show(ui);
@@ -138,7 +139,7 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
                         done = Done::Ok;
                     }
                     if let EditorKind::Dimension { measured } = &ed.kind {
-                        ui.label(RichText::new(format!("<> = {measured}")).small().color(t.text_dim));
+                        ui.label(RichText::new(format!("<> = {measured}")).small().color(ink.gamma_multiply(0.6)));
                     }
                 });
         });

@@ -493,7 +493,10 @@ enum Ask {
 
 pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
     let t = Tokens::get();
-    let state = app.ui.ribbon_state;
+    // While a text is edited in place the ribbon opens in full on its Text Editor tab, with the
+    // editor's tools, whatever its state.
+    let editing = crate::mtext_editor::active(app);
+    let state = if editing { RibbonState::Full } else { app.ui.ribbon_state };
     if state == RibbonState::Full {
         app.ui.ribbon_flyout = None;
     }
@@ -509,7 +512,7 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
         let p = ui.painter().clone();
         p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), TAB_H)), 0.0, t.chrome);
         let mut x = r.left() + 6.0;
-        let current = shown_tab(&app.ui.ribbon_tab);
+        let current = if editing { "" } else { shown_tab(&app.ui.ribbon_tab) };
         for (name, _) in TABS {
             let text = crate::i18n::t(name);
             let w = text_width(ui, text, 13.0) + 22.0;
@@ -538,6 +541,18 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
                 };
             }
             x += w + 2.0;
+        }
+        if editing {
+            // The contextual tab, after the others and marked in the accent colour.
+            let name = "Text Editor";
+            let text = crate::i18n::t(name);
+            let w = text_width(ui, text, 13.0) + 22.0;
+            let tr = Rect::from_min_size(pos2(x, r.top()), vec2(w, TAB_H));
+            let resp = ui.interact(tr, ui.scope_id().with(("ribbon_tab", name)), Sense::click());
+            p.rect_filled(tr, egui::CornerRadius { nw: 3, ne: 3, sw: 0, se: 0 }, t.panel);
+            p.hline((tr.left() + 4.0)..=(tr.right() - 4.0), tr.top() + 1.0, Stroke::new(2.0, t.accent));
+            p.text(tr.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), t.accent);
+            icons::describe_control(ui, &resp, name, Some(true), true);
         }
         // The minimize button and the arrow that picks a state, at the right of the tab row.
         let size = TAB_H - 4.0;
@@ -585,6 +600,11 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui) {
         let body = Rect::from_min_max(pos2(r.left(), r.top() + TAB_H), r.max);
         let list = panels(&app.ui.ribbon_tab);
         match state {
+            RibbonState::Full if editing => {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(body.shrink2(vec2(6.0, 0.0))), |ui| {
+                    crate::mtext_editor::ribbon_tools(app, ui);
+                });
+            }
             RibbonState::Full => {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                     egui::ScrollArea::horizontal().id_salt("cc_ribbon_scroll").auto_shrink([false, true]).show(ui, |ui| {
