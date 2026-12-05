@@ -33,7 +33,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .menu(&["Format", "Layer Tools", "Change to Current Layer"])
             .params("{handles?}")
             .interactive(|_| Ok(Box::new(SelectRun::new("laycur", "LAYCUR")))),
-        CommandSpec::new("layiso", "Isolate Layer", run_layiso).menu(&["Format", "Layer Tools", "Isolate Layer"]).params("{handles?}"),
+        CommandSpec::new("layiso", "Isolate Layer", run_layiso)
+            .menu(&["Format", "Layer Tools", "Isolate Layer"])
+            .params("{handles?, mode?: \"off\" (default: turn the other layers off) | \"lock\" (lock them, faded by LAYLOCKFADECTL)} → {message}")
+            .interactive(|_| Ok(Box::new(SelectRun::new("layiso", "LAYISO")))),
         CommandSpec::new("layuniso", "Unisolate Layer", run_layuniso).menu(&["Format", "Layer Tools", "Unisolate Layer"]),
         CommandSpec::new("layfrz", "Freeze Layer", |s, p| set_obj_layers(s, p, |l| l.frozen = true))
             .menu(&["Format", "Layer Tools", "Freeze Layer"])
@@ -354,6 +357,11 @@ fn run_laycur(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_layiso(s: &mut Session, p: &Value) -> Result<Value> {
+    let lock = match str_param(p, "mode") {
+        None | Some("off") => false,
+        Some("lock") => true,
+        Some(v) => return Err(bad("layiso", format!("`mode` must be \"off\" or \"lock\", got \"{v}\""))),
+    };
     let keep = obj_layers(s, p)?;
     if keep.is_empty() {
         return Err(bad("layiso", "select objects on the layers to isolate"));
@@ -363,7 +371,11 @@ fn run_layiso(s: &mut Session, p: &Value) -> Result<Value> {
     d.header.set_str("CADCRAFT_LAYISO", &serde_json::to_string(&d.layers).unwrap_or_default());
     for l in &mut d.layers {
         if !keep.iter().any(|k| k.eq_ignore_ascii_case(&l.name)) {
-            l.on = false;
+            if lock {
+                l.locked = true;
+            } else {
+                l.on = false;
+            }
         }
     }
     if let Some(k) = keep.first() {
@@ -584,6 +596,31 @@ mod tests {
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
         assert!(d.layer("L7").is_some_and(|l| l.frozen));
         assert_eq!(d.layers.len(), 20_000);
+    }
+
+    /// LAYISO from the menu asks for objects when nothing is selected, isolates the layers of the
+    /// ones picked, and LAYUNISO puts the layers back; the lock mode locks instead of turning off.
+    #[test]
+    fn layiso_prompts_for_objects_and_can_lock_instead() {
+        let mut s = Session::new();
+        s.execute("layer.new", &json!({ "name": "A" })).unwrap();
+        s.execute("layer.new", &json!({ "name": "B" })).unwrap();
+        s.execute("layer.current", &json!({ "name": "A" })).unwrap();
+        let a = s.execute("line", &json!({ "points": [[0, 0], [1, 1]] })).unwrap()["handles"][0].clone();
+        let a = cadcraft_doc::Handle::parse_hex(a.as_str().unwrap()).unwrap();
+        s.set_selection(Vec::new());
+        s.start("layiso").unwrap();
+        assert!(s.prompt_text().contains("Select"), "{}", s.prompt_text());
+        s.input(crate::Input::Pick(vec![a])).unwrap();
+        s.input(crate::Input::Enter).unwrap();
+        let on = |s: &Session, n: &str| s.doc().unwrap().layer(n).unwrap().on;
+        assert!(on(&s, "A") && !on(&s, "B"));
+        s.execute("layuniso", &json!({})).unwrap();
+        assert!(on(&s, "B"));
+        s.execute("layiso", &json!({ "handles": [a.hex()], "mode": "lock" })).unwrap();
+        let b = s.doc().unwrap().layer("B").unwrap().clone();
+        assert!(b.on && b.locked);
+        assert!(!s.doc().unwrap().layer("A").unwrap().locked);
     }
 
     #[test]

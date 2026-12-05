@@ -26,8 +26,9 @@ pub fn route(app: &mut CadApp, id: &str) -> Result<Value, String> {
         "import" | "imp" => app
             .pick_then(Pick::Open, |app, path| app.run("import", json!({ "path": path })))
             .unwrap_or_else(|| no_picker(app, "IMPORT", r#"import {"path": "parts.dxf"}"#)),
-        "pdfimport" | "pdfi" => app
-            .pick_then(Pick::Open, |app, path| {
+        "pdfimport" | "pdfi" | "pdfattach" => {
+            let attach = id == "pdfattach";
+            app.pick_then(Pick::Open, move |app, path| {
                 let doc = app.session.state().ok().map(|s| s.uid);
                 PDF_PENDING.with(|pending| {
                     *pending.borrow_mut() = Some(PdfImport {
@@ -42,12 +43,20 @@ pub fn route(app: &mut CadApp, id: &str) -> Result<Value, String> {
                         lineweights: true,
                         focus_page: true,
                         error: None,
+                        attach,
                     });
                 });
                 app.ui.dialog = Some("pdfimport".into());
                 Ok(Value::Null)
             })
-            .unwrap_or_else(|| no_picker(app, "PDFIMPORT", r#"pdfimport {"path": "plan.pdf", "page": 1}"#)),
+            .unwrap_or_else(|| {
+                if attach {
+                    no_picker(app, "PDFATTACH", r#"pdfattach {"path": "plan.pdf", "page": 1}"#)
+                } else {
+                    no_picker(app, "PDFIMPORT", r#"pdfimport {"path": "plan.pdf", "page": 1}"#)
+                }
+            })
+        }
         // The sheets and one file or one per sheet are chosen first, then where to save.
         "publish" => crate::publishdlg::open(app, crate::publishdlg::Mode::Publish),
         _ => app
@@ -73,6 +82,9 @@ struct PdfImport {
     lineweights: bool,
     focus_page: bool,
     error: Option<String>,
+    /// PDFATTACH: the page goes in as one reference to trace over (PDFATTACH), not as editable
+    /// objects (PDFIMPORT).
+    attach: bool,
 }
 
 thread_local! {
@@ -87,7 +99,8 @@ pub fn pdf_dialog(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
     };
     let name = std::path::Path::new(&state.path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let (mut import, mut cancel) = (false, false);
-    egui::Window::new(crate::tl!("Import PDF")).id(egui::Id::unique("cc_pdf_import")).open(open).collapsible(false).resizable(false).show(
+    let title = if state.attach { crate::tl!("Attach PDF Underlay") } else { crate::tl!("Import PDF") };
+    egui::Window::new(title).id(egui::Id::unique("cc_pdf_import")).open(open).collapsible(false).resizable(false).show(
         ctx,
         |ui| {
             ui.label(&name);
@@ -123,7 +136,7 @@ pub fn pdf_dialog(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
                 ui.ctx().accesskit_node_builder(shown.id, |node| node.set_live(egui::accesskit::Live::Assertive));
             }
             ui.horizontal(|ui| {
-                import = ui.button(crate::tl!("Import Page")).clicked();
+                import = ui.button(if state.attach { crate::tl!("Attach Page") } else { crate::tl!("Import Page") }).clicked();
                 cancel = ui.button(crate::tl!("Cancel")).clicked();
             });
         },
@@ -136,11 +149,12 @@ pub fn pdf_dialog(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
         if !state.password.is_empty() {
             params["password"] = json!(state.password);
         }
+        let command = if state.attach { "pdfattach" } else { "pdfimport" };
         let index = state.doc.and_then(|uid| app.session.docs.iter().position(|d| d.uid == uid));
         let result = match index {
             None => Err(crate::tl!("The drawing this window was opened for is closed; nothing was imported.").to_string()),
-            Some(i) if i != app.session.active => app.run("document.switch", json!({ "index": i })).and_then(|_| app.run("pdfimport", params)),
-            Some(_) => app.run("pdfimport", params),
+            Some(i) if i != app.session.active => app.run("document.switch", json!({ "index": i })).and_then(|_| app.run(command, params)),
+            Some(_) => app.run(command, params),
         };
         match result {
             Ok(_) => *open = false,

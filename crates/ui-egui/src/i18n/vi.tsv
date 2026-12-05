@@ -9,6 +9,7 @@
 	Attach DWG...	Đính kèm DWG...
 	Bind	Gắn kết
 	Detach	Tách
+	Keep the text and close the editor	Giữ chữ và đóng trình soạn thảo
 	Loaded	Đã nạp
 	Make it a block of this drawing, keeping its layer names	Biến thành block của bản vẽ này, giữ nguyên tên layer
 	Make it a block of this drawing; its layers become NAME$0$LAYER	Biến thành block của bản vẽ này; các layer của nó trở thành NAME$0$LAYER
@@ -2390,3 +2391,24 @@ menu	Modify	Hiệu chỉnh
 	Object snap modes	Các chế độ bắt điểm
 	Clear All	Bỏ chọn hết
 	Tracking from a snap point: during a command, rest the cursor on the point until a small + marks it, then move away to follow its tracking lines. Rest on it again to let it go.	Dò từ một điểm bắt: trong khi đang chạy lệnh, dừng con trỏ trên điểm đó đến khi hiện dấu + nhỏ, rồi di chuyển ra xa để đi theo đường dò. Dừng lại trên điểm đó lần nữa để bỏ.
+	Justify Text	Đổi điểm căn lề chữ
+	Explode Text	Phá chữ thành nét
+	Enclose Text	Đóng khung chữ
+	Enclose Text with Object	Đóng khung chữ bằng đối tượng
+	Number Text	Đánh số chữ
+	Auto Number	Đánh số tự động
+	Select text to align to <first selected>	Chọn chữ làm chuẩn để dóng theo <chữ chọn đầu tiên>
+	Arrange texts in a	Xếp các chữ thành
+	Line texts up by their (a row: Left = bottom, Right = top)	Dóng chữ theo cạnh (khi xếp hàng ngang: Left = đáy, Right = đỉnh)
+	Spacing <spread evenly>	Khoảng cách <chia đều>
+	Enter a justification option	Chọn kiểu căn lề
+	Enter distance offset factor <0.35>	Nhập hệ số khoảng hở <0.35>
+	Enclose text with	Đóng khung chữ bằng
+	Create circles, slots or rectangles of	Kích thước khung
+	Sort selected objects by	Sắp xếp đối tượng đã chọn theo
+	Specify starting number <1>	Nhập số bắt đầu <1>
+	Specify increment <1>	Nhập bước tăng <1>
+	Placement of numbers in text	Vị trí đặt số trong chữ
+	PDF Underlay...	Nền PDF...
+	Attach PDF Underlay	Chèn nền PDF
+	Attach Page	Chèn trang
