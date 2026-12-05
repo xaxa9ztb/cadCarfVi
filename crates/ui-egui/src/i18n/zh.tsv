@@ -1576,3 +1576,11 @@ menu	View	视图
 	Could not save the report: {error}	无法保存报告：{error}
 	Monochrome for all layouts	所有布局使用单色
 	Use {table} as the plot style table of every layout	将 {table} 用作所有布局的打印样式表
+	Full Ribbon	完整功能区
+	Panel Buttons Only	仅面板按钮
+	Panel Titles Only	仅面板标题
+	Tabs Only	仅选项卡
+	Ribbon State	功能区状态
+	Close Ribbon	关闭功能区
+	Minimize Ribbon	最小化功能区
+	Minimize or Restore Ribbon	最小化或还原功能区

@@ -106,6 +106,9 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.touch", "Touch Mode", &[], None),
     ("ui.toggle.toolbar", "Tool Bar", &["Window", "Tool Bar"], None),
     ("ui.toggle.ribbon", "Ribbon", &["Window", "Ribbon"], None),
+    ("ui.ribbon.state", "Ribbon State", &[], None),
+    ("ui.ribbon.cycle", "Minimize Ribbon", &[], None),
+    ("ui.ribbon.toggle", "Minimize or Restore Ribbon", &[], None),
     ("ui.toggle.filetabs", "File Tab", &["Window", "File Tab"], None),
     ("ui.toggle.statusbar", "Status Bar", &["Window", "Status Bar"], None),
     ("ui.toggle.cmdline", "Command Line", &["Window", "Command Line"], Some("Cmd+9")),
@@ -181,6 +184,9 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
         return Some(r);
     }
     if let Some(r) = crate::bedit::route(app, id, params) {
+        return Some(r);
+    }
+    if let Some(r) = crate::ribbon::route(app, id, params) {
         return Some(r);
     }
     #[cfg(target_arch = "wasm32")]
