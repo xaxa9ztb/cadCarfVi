@@ -2386,3 +2386,7 @@ menu	Modify	Hiệu chỉnh
 	Close Ribbon	Đóng Ribbon
 	Minimize Ribbon	Thu gọn Ribbon
 	Minimize or Restore Ribbon	Thu gọn hoặc khôi phục Ribbon
+	Object Snap Tracking On (F11)	Bật dò theo điểm bắt (F11)
+	Object snap modes	Các chế độ bắt điểm
+	Clear All	Bỏ chọn hết
+	Tracking from a snap point: during a command, rest the cursor on the point until a small + marks it, then move away to follow its tracking lines. Rest on it again to let it go.	Dò từ một điểm bắt: trong khi đang chạy lệnh, dừng con trỏ trên điểm đó đến khi hiện dấu + nhỏ, rồi di chuyển ra xa để đi theo đường dò. Dừng lại trên điểm đó lần nữa để bỏ.

@@ -168,6 +168,9 @@ pub struct UiState {
     /// new browser tab at the end of the next frame.
     pub open_url: Option<String>,
     pub dialog: Option<String>,
+    /// The Drafting Settings section to scroll to when it next draws (OSNAP opens it at Object Snap).
+    #[serde(skip)]
+    pub dsettings_section: Option<String>,
     pub history_lines: usize,
     /// The user's keyboard shortcuts ([`keys`]).
     pub shortcuts: keys::UserKeys,
@@ -275,6 +278,7 @@ impl Default for UiState {
             start_tab: false,
             open_url: None,
             dialog: None,
+            dsettings_section: None,
             history_lines: 3,
             shortcuts: keys::UserKeys::new(),
             theme: theme::ThemePref::default(),
