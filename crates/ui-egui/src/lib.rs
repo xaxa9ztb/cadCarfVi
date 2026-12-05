@@ -8,7 +8,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
-/// CADCraft as craft-update knows it, with its 128 px icon and accent colour: the update
+/// Who makes CADVie, as the About window and the update dialogs ("by …") name it.
+pub const DEVELOPER: &str = "Mr Tung";
+
+/// CADVie as craft-update knows it, with its 128 px icon and accent colour: the update
 /// prompt shows both, and an AppImage's menu entry gets the icon.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
@@ -20,6 +23,8 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     // Release files are named CADVie-<version>-… from 0.21.4 on; the executables and the stem
     // installed copies know keep the cadcraft name, so CADVie is an extra stem to recognise.
     former_ids: &["CADVie"],
+    // The update dialogs say "by <developer>": this edition's maker, not the upstream suite's.
+    developer: DEVELOPER,
     ..craft_update::suite::CADCRAFT
 };
 

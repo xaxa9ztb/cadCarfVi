@@ -51,8 +51,8 @@ fn main() {
     res.set_icon(build_channel::windows_icon_path(nightly))
         .set("ProductName", if nightly { "CADVie Nightly" } else { "CADVie" })
         .set("FileDescription", if nightly { "CADVie Nightly computer-aided design" } else { "CADVie computer-aided design" })
-        .set("CompanyName", "Learning Machines LLC")
-        .set("LegalCopyright", "CADVie, based on CADCraft. Copyright (c) 2026 ArtCraft Team and the CADCraft contributors; CADVie contributors. MIT OR Apache-2.0.")
+        .set("CompanyName", "Mr Tung")
+        .set("LegalCopyright", "Copyright (c) 2026 Mr Tung and contributors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "cadcraft.exe")
         .set("InternalName", "cadcraft");
     if nightly {

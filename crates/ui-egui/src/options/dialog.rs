@@ -100,7 +100,7 @@ fn agents(app: &mut CadApp, ui: &mut egui::Ui) {
         hint(
             ui,
             crate::tl!(
-                "AI apps reach the open CADVie window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADVie without a window."
+                "On this computer AI apps work with CADVie without a window; they cannot reach the open window yet."
             ),
         );
         return;

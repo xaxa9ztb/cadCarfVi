@@ -6,20 +6,20 @@
   <id>ai.storyteller.cadcraft</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
-  <name>CADCraft</name>
+  <name>CADVie</name>
   <summary>Draft, dimension and plot 2D drawings</summary>
   <summary xml:lang="ru">Черчение, простановка размеров и печать 2D-чертежей</summary>
   <developer id="ai.storyteller">
-    <name>Learning Machines LLC</name>
+    <name>Mr Tung</name>
   </developer>
   <description>
     <p>
-      CADCraft is an open-source computer-aided design and drafting application with a familiar
+      CADVie is an open-source computer-aided design and drafting application with a familiar
       command line, object snaps, layers, dimensions, hatches and blocks. It opens and saves DXF
       and DWG drawings, exports SVG and PNG, and can be driven by AI agents over MCP.
     </p>
     <p xml:lang="ru">
-      CADCraft — открытое приложение для автоматизированного проектирования и черчения с
+      CADVie — открытое приложение для автоматизированного проектирования и черчения с
       привычной командной строкой, объектной привязкой, слоями, размерами, штриховкой и
       блоками. Открывает и сохраняет чертежи DXF и DWG, экспортирует в SVG и PNG, им могут
       управлять ИИ-агенты по протоколу MCP.
@@ -28,10 +28,9 @@
   <launchable type="desktop-id">ai.storyteller.cadcraft.desktop</launchable>
   <icon type="stock">ai.storyteller.cadcraft</icon>
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where CI validates): no vcs-browser. -->
-  <url type="homepage">https://getartcraft.com/apps/cadcraft</url>
-  <url type="bugtracker">https://github.com/storytold/cadcraft/issues</url>
-  <url type="help">https://github.com/storytold/cadcraft</url>
-  <url type="contact">https://discord.gg/artcraft</url>
+  <url type="homepage">https://github.com/xaxa9ztb/cadCarfVi</url>
+  <url type="bugtracker">https://github.com/xaxa9ztb/cadCarfVi/issues</url>
+  <url type="help">https://github.com/xaxa9ztb/cadCarfVi/tree/main/docs/wiki</url>
   <categories>
     <category>Graphics</category>
     <category>Engineering</category>
@@ -50,7 +49,7 @@
     <screenshot type="default">
       <caption>A mechanical part drawing with dimensions, hatching and layers</caption>
       <caption xml:lang="ru">Чертёж механической детали с размерами, штриховкой и слоями</caption>
-      <image>https://raw.githubusercontent.com/storytold/cadcraft/main/docs/images/ui-bracket.png</image>
+      <image>https://raw.githubusercontent.com/xaxa9ztb/cadCarfVi/main/docs/images/ui-bracket.png</image>
     </screenshot>
   </screenshots>
   <branding>
