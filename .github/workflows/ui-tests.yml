@@ -1,0 +1,45 @@
+name: UI tests
+
+# Runs the cadcraft-ui-egui tests (unit tests and the kittest integration binary) on every pull
+# request. The suite-wide CI workflow is disabled on this fork, so without this job a PR can break
+# a panel's tests and merge green: six Tool Sets tests failed on main this way after #27.
+# The gpu_* kittests draw through wgpu; mesa-vulkan-drivers gives them a software Vulkan adapter.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ui-egui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev \
+            libfreetype-dev mesa-vulkan-drivers libgl1-mesa-dev
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ui-tests
+
+      - name: cargo test -p cadcraft-ui-egui
+        run: cargo test -p cadcraft-ui-egui --no-fail-fast
