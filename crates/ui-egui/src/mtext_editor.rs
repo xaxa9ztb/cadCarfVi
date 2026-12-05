@@ -1,7 +1,18 @@
 //! The in-place MTEXT editor: while MTEXT asks for its text, a text box opens on the canvas at
-//! the text's location and width with a formatting toolbar (font, height, bold, italic,
-//! underline, overline, colour, alignment, lists, tabs) and a ruler for the paragraph's indents
-//! and tab stops. The text and its formats live in the engine's
+//! the text's insertion point and width, with the letters at the text's own height on screen
+//! (they grow and shrink with the zoom, as the finished text will) and a ruler on top for the
+//! paragraph's indents and tab stops. The formatting tools (font, height, bold, italic,
+//! underline, overline, colour, alignment, lists, tabs, symbols) and Close / Cancel sit apart, on
+//! a Text Editor tab of the ribbon ([`ribbon_tools`]), or just above the box when no ribbon is
+//! shown. A click on the drawing outside the box keeps the text, as Ctrl+Enter and Close do; Esc
+//! cancels.
+//!
+//! The letters are egui text, and egui keeps every glyph it draws, per size, in one font atlas
+//! that it throws away and rebuilds whenever it gets 80% full. Letters as big as a close zoom
+//! makes them, in a new size for every zoom step, filled it in a few frames and then rebuilt it
+//! every frame, which froze the app (#46). So the size follows the zoom in steps
+//! ([`font_size`]: quarter octaves, at most [`MAX_PX`]): a zoom back and forth reuses the
+//! glyphs it already made, and the biggest ones stay a small part of the atlas. The text and its formats live in the engine's
 //! [`cadcraft_engine::mtext_edit::Formatted`]; this file only draws and forwards edits. TEXTEDIT
 //! (and so a double-click) on an existing MTEXT opens it here with its contents (#842).
 
@@ -14,9 +25,20 @@ use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Shape, Stroke, TextFo
 use crate::CadApp;
 use crate::theme::Tokens;
 
-/// Smallest and largest size of the text in the box, in points: the box stays readable at any zoom.
-const MIN_PX: f32 = 13.0;
-const MAX_PX: f32 = 36.0;
+/// Smallest and largest font size of the text in the box, in points. In between the letters
+/// follow the text's own size on screen (in [`STEPS`] steps per octave). Below the smallest a text
+/// would be unreadable to edit; above the largest its glyphs take too much of egui's font atlas.
+const MIN_PX: f32 = 10.0;
+const MAX_PX: f32 = 96.0;
+/// Font sizes per doubling: the letters are within 9% of the text's size on screen.
+const STEPS: f32 = 4.0;
+/// Capital letters' height in the editor's face, in ems: a drawing text's height is the height of
+/// its capitals, so a font of `height / CAP_EM` points shows capitals `height` points tall.
+const CAP_EM: f32 = 0.7;
+/// Height of the ruler above the text, in points.
+const RULER_H: f32 = 16.0;
+/// Space between the box's edge and the text, in points.
+const MARGIN: f32 = 2.0;
 /// Families the font list offers besides the one set in the text.
 const FAMILIES: [&str; 6] = ["Arial", "Times New Roman", "Courier New", "Verdana", "Georgia", "Calibri"];
 /// The standard colours (ACI 1..=7) of the colour menu.
@@ -67,8 +89,15 @@ struct State {
     typing: CharFmt,
     /// Caret the `typing` format was set for.
     typing_at: usize,
-    /// Height of the toolbar and ruler above the text box (last frame).
-    top: f32,
+    /// Size of the laid-out text (last frame): places a middle or bottom justified text and sizes
+    /// a box with no set width.
+    size: egui::Vec2,
+    /// Height of the toolbar above the box when the ribbon doesn't hold the tools (last frame).
+    strip: f32,
+    /// Close or Cancel pressed on the ribbon's Text Editor tab, for the editor to act on.
+    pending: Option<Done>,
+    /// The pass in which the ribbon last drew the tools: in that pass the box shows none.
+    hosted: u64,
     /// Selection (characters) of the last frame, for toolbar actions of this one.
     sel: (usize, usize),
     /// A caret position to set on the text box in the next frame (after a toolbar insertion).
@@ -122,46 +151,87 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
         }
         // An existing text opens with the caret at its end.
         let caret = (!fmt.is_empty()).then(|| fmt.len());
-        State { fmt, typing: CharFmt::default(), typing_at: 0, top: 70.0, sel: (0, 0), caret, focused: false, target: Some(target.clone()) }
+        State {
+            fmt,
+            typing: CharFmt::default(),
+            typing_at: 0,
+            size: egui::Vec2::ZERO,
+            strip: 0.0,
+            pending: None,
+            hosted: u64::MAX,
+            sel: (0, 0),
+            caret,
+            focused: false,
+            target: Some(target.clone()),
+        }
     });
-    let base_h = if mt.height > 0.0 { mt.height } else { 0.2 };
-    let px = ((base_h * scale) as f32).clamp(MIN_PX, MAX_PX);
-    let width = if mt.width > 0.0 { ((mt.width * scale) as f32).clamp(280.0, rect.width().max(280.0) * 0.9) } else { 380.0 };
-    // The box's top-left corner on screen (rotation is ignored while editing).
+    // A click outside counts from the frame after the box opened (not the click that opened it).
+    let armed = st.focused;
+    let base_h = if mt.height > 0.0 && mt.height.is_finite() { mt.height } else { 0.2 };
+    let font_px = font_size(base_h, scale);
+    // Points per text height, for the ruler: the capitals' height on screen.
+    let px = font_px * CAP_EM;
+    // A set width is the text's own; with none the box follows the typed text, as wide as the
+    // longest line.
+    let fixed = mt.width > 0.0 && mt.width.is_finite();
+    let width = if fixed {
+        ((mt.width * scale) as f32).clamp(2.0 * px, 8000.0)
+    } else {
+        (st.size.x + font_px).max(4.0 * font_px).clamp(40.0, 8000.0)
+    };
+    // The text's top-left corner on screen, from its insertion point and justification (rotation
+    // is ignored while editing). A middle or bottom justified text grows upward from it.
     let code = usize::from(mt.attach.clamp(1, 9) - 1);
-    let (col, row) = ((code % 3) as f64, (code / 3) as f64);
-    let ww = f64::from(width) / scale;
-    let corner = cadcraft_geom::Vec2::new(mt.insert.x - col * ww / 2.0, mt.insert.y + row * base_h * 2.0);
-    let at = app.canvas.xf.map_or(rect.center(), |x| x.to_screen(corner));
-    let max_x = (rect.right() - width - 8.0).max(rect.left());
-    let pos = pos2(at.x.clamp(rect.left(), max_x), at.y.clamp(rect.top() + st.top, (rect.bottom() - 120.0).max(rect.top() + st.top)));
+    let (col, row) = ((code % 3) as f32, (code / 3) as f32);
+    let anchor = app.canvas.xf.map_or(rect.center(), |x| x.to_screen(mt.insert.xy()));
+    let text_h = st.size.y.max(font_px);
+    let left = anchor.x - col * width / 2.0 - MARGIN;
+    let top = anchor.y - row * text_h / 2.0 - MARGIN - RULER_H;
+    // Kept on screen far enough to see and type in; inside it the box is where the text is.
+    let keep = 60.0_f32.min(width);
+    let left = left.clamp(rect.left() - width + keep, (rect.right() - keep).max(rect.left()));
+    let top = top.clamp(rect.top(), (rect.bottom() - RULER_H - text_h.min(80.0)).max(rect.top()));
+    let (bg, ink) = drawing_colors(app, &t);
 
-    let mut done = Done::No;
-    let top_start = pos.y - st.top;
-    egui::Area::new(egui::Id::unique("mtext_editor_area")).order(egui::Order::Foreground).fixed_pos(pos2(pos.x, top_start)).show(ctx, |ui| {
-        egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.accent)).inner_margin(egui::Margin::same(0)).show(ui, |ui| {
-            ui.set_width(width);
-            let y0 = ui.cursor().top();
-            toolbar(ui, &mut st, base_h);
-            ruler(ui, &mut st, px, width, base_h);
-            st.top = ui.cursor().top() - y0;
-            text_box(ui, &mut st, base_h, px, width, &t);
-            ui.horizontal(|ui| {
-                ui.add_space(4.0);
-                if ui.button(crate::tl!("OK")).clicked() {
-                    done = Done::Ok;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    done = Done::Cancel;
-                }
-                let finish = if ui.ctx().os().is_mac() { crate::tl!("⌘↩ to finish") } else { crate::tl!("Ctrl+Enter to finish") };
-                ui.label(RichText::new(finish).small().color(t.text_dim));
+    let mut done = st.pending.take().unwrap_or(Done::No);
+    // With no ribbon (closed, or the compact touch layout) the tools sit just above the box, or
+    // under it when the box is at the top of the drawing area.
+    let ribbon = st.hosted == ctx.cumulative_pass_nr();
+    let mut tools_rect = Rect::NOTHING;
+    if !ribbon {
+        let above = top - st.strip - 2.0;
+        let y = if above >= rect.top() { above } else { top + RULER_H + text_h + 2.0 * MARGIN + 4.0 };
+        let strip = egui::Area::new(egui::Id::unique("mtext_editor_strip")).order(egui::Order::Foreground).fade_in(false).fixed_pos(pos2(left.max(rect.left()), y)).show(ctx, |ui| {
+            egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)).inner_margin(egui::Margin::symmetric(4, 3)).show(ui, |ui| {
+                ui.set_max_width((rect.right() - left.max(rect.left()) - 12.0).clamp(200.0, 760.0));
+                close_buttons(ui, &mut done, &t);
+                toolbar(ui, &mut st, base_h);
             });
         });
+        tools_rect = strip.response.rect;
+        st.strip = tools_rect.height();
+    }
+    let boxed = egui::Area::new(egui::Id::unique("mtext_editor_area")).order(egui::Order::Foreground).fade_in(false).constrain(false).fixed_pos(pos2(left, top)).show(ctx, |ui| {
+        // Only the part over the drawing area shows, as with the drawn text it stands for.
+        ui.set_clip_rect(rect);
+        egui::Frame::NONE.fill(bg).stroke(Stroke::new(1.0, t.accent)).show(ui, |ui| {
+            ui.set_width(width + 2.0 * MARGIN);
+            ruler(ui, &mut st, px, width + 2.0 * MARGIN, base_h);
+            text_box(ui, &mut st, base_h, font_px, width, fixed, ink);
+        });
+    });
+    let outside = ctx.input(|i| {
+        i.pointer.primary_pressed()
+            && i.pointer.interact_pos().is_some_and(|p| {
+                rect.contains(p)
+                    && !boxed.response.rect.contains(p)
+                    && !tools_rect.contains(p)
+                    && ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background)
+            })
     });
     if crate::framework::escape_pressed(ctx) {
         done = Done::Cancel;
-    } else if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
+    } else if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) || (armed && outside && !egui::Popup::is_any_open(ctx)) {
         done = Done::Ok;
     }
     match done {
@@ -192,7 +262,81 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
     }
 }
 
-#[derive(PartialEq)]
+/// The editor's font size for a text `height` drawing units tall at `scale` points per unit: its
+/// capitals are as tall on screen as the drawn text's.
+pub(crate) fn font_size(height: f64, scale: f64) -> f32 {
+    stepped((height * scale) as f32 / CAP_EM)
+}
+
+/// `px` on the editor's size steps: the nearest of [`STEPS`] sizes per octave, within
+/// [`MIN_PX`]..=[`MAX_PX`]. Every size the editor draws goes through this, so the atlas only ever
+/// holds a few sizes of the edited text.
+fn stepped(px: f32) -> f32 {
+    if !px.is_finite() {
+        return MIN_PX;
+    }
+    let px = px.clamp(MIN_PX, MAX_PX);
+    (2.0_f32).powf((px.log2() * STEPS).round() / STEPS).clamp(MIN_PX, MAX_PX)
+}
+
+/// The drawing area's background where a text is edited and the ink for it: an in-place box
+/// shows the drawing's background (hiding the text being edited) with letters as they will look.
+pub(crate) fn drawing_colors(app: &CadApp, t: &Tokens) -> (Color32, Color32) {
+    let paper = app.canvas.list.as_ref().is_some_and(|l| l.sheet.is_some());
+    let bg = if paper { t.paper } else { t.canvas };
+    (bg, ink_on(bg))
+}
+
+/// Black or white, whichever reads on `bg`, as colour 7 is drawn (`t.canvas_ink` is a dimmed
+/// grey for marks on the drawing area, too faint for the text itself).
+fn ink_on(bg: Color32) -> Color32 {
+    let light = u32::from(bg.r()) * 299 + u32::from(bg.g()) * 587 + u32::from(bg.b()) * 114 > 128_000;
+    if light { Color32::BLACK } else { Color32::WHITE }
+}
+
+/// Close (keep the text) and Cancel, with the Ctrl+Enter hint.
+fn close_buttons(ui: &mut egui::Ui, done: &mut Done, t: &Tokens) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(crate::tl!("Text Editor")).strong().color(t.accent));
+        ui.separator();
+        if ui.button(crate::tl!("Close Text Editor")).on_hover_text(crate::tl!("Keep the text and close the editor")).clicked() {
+            *done = Done::Ok;
+        }
+        if ui.button(crate::tl!("Cancel")).clicked() {
+            *done = Done::Cancel;
+        }
+        let finish = if ui.ctx().os().is_mac() { crate::tl!("⌘↩ to finish") } else { crate::tl!("Ctrl+Enter to finish") };
+        ui.label(RichText::new(finish).small().color(t.text_dim));
+    });
+}
+
+/// Whether the in-place MTEXT editor is open: the ribbon then shows its Text Editor tab.
+pub fn active(app: &CadApp) -> bool {
+    app.session.editing_mtext().is_some() && app.session.current_prompt().is_some_and(|p| p.accept.text && !p.accept.point)
+}
+
+/// The ribbon's Text Editor tab: the editor's tools, Close and Cancel, drawn in `ui` (the
+/// ribbon's body). Acts on the editor's state of the last frame; the box then shows no tools of
+/// its own in this pass.
+pub fn ribbon_tools(app: &CadApp, ui: &mut egui::Ui) {
+    let Some(mt) = app.session.editing_mtext() else { return };
+    let Some(mut st) = ui.ctx().data_mut(|d| d.get_temp::<State>(state_id())) else { return };
+    let t = Tokens::get();
+    let base_h = if mt.height > 0.0 && mt.height.is_finite() { mt.height } else { 0.2 };
+    let mut done = Done::No;
+    ui.vertical(|ui| {
+        ui.add_space(4.0);
+        close_buttons(ui, &mut done, &t);
+        toolbar(ui, &mut st, base_h);
+    });
+    if done != Done::No {
+        st.pending = Some(done);
+    }
+    st.hosted = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| d.insert_temp(state_id(), st));
+}
+
+#[derive(Clone, Copy, PartialEq)]
 enum Done {
     No,
     Ok,
@@ -468,21 +612,29 @@ fn ruler(ui: &mut egui::Ui, st: &mut State, px: f32, width: f32, base_h: f64) {
     let t = Tokens::get();
     let range = st.sel.0.min(st.sel.1)..st.sel.0.max(st.sel.1);
     let p = st.fmt.para(st.fmt.paragraph_of(range.start));
-    let (rect, bg) = ui.allocate_exact_size(vec2(width, 20.0), Sense::click());
+    let (rect, bg) = ui.allocate_exact_size(vec2(width, RULER_H), Sense::click());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, t.control);
-    let tick = |u: f64| rect.left() + (u as f32) * px;
+    // Zero is where the text starts, one tick per text height.
+    let origin = rect.left() + MARGIN;
+    let px = px.max(1e-3);
+    let tick = |u: f64| origin + (u as f32) * px;
     let x_of = |v: f64| tick(v / base_h);
     let units = (f64::from(width) / f64::from(px)).floor() as i32;
+    // At a far zoom the ticks would run together: only every fifth (and its number) where they fit.
+    let (minor, labels) = (px >= 4.0, px * 5.0 >= 14.0);
     for u in 0..=units.clamp(0, 400) {
         let x = tick(f64::from(u));
         let major = u % 5 == 0;
-        painter.line_segment([pos2(x, rect.bottom() - if major { 7.0 } else { 3.0 }), pos2(x, rect.bottom())], Stroke::new(1.0, t.text_faint));
-        if major && u > 0 {
+        if !major && !minor {
+            continue;
+        }
+        painter.line_segment([pos2(x, rect.bottom() - if major { 6.0 } else { 3.0 }), pos2(x, rect.bottom())], Stroke::new(1.0, t.text_faint));
+        if major && u > 0 && labels {
             painter.text(pos2(x + 2.0, rect.top() + 1.0), Align2::LEFT_TOP, u.to_string(), FontId::proportional(8.0), t.text_faint);
         }
     }
-    let to_units = |x: f32| ((f64::from(x - rect.left()) / f64::from(px) / SNAP).round() * SNAP).clamp(0.0, 400.0) * base_h;
+    let to_units = |x: f32| ((f64::from(x - origin) / f64::from(px) / SNAP).round() * SNAP).clamp(0.0, 400.0) * base_h;
     // Tab stops: an L at the stop; a right-click removes one.
     for (pos, _kind) in &p.tabs {
         let x = x_of(*pos);
@@ -527,8 +679,10 @@ fn ruler(ui: &mut egui::Ui, st: &mut State, px: f32, width: f32, base_h: f64) {
     bg.on_hover_text(crate::tl!("Click the ruler to add a tab stop, right-click to remove one"));
 }
 
-/// MTEXT editor area with the formatted preview; restores a pending caret position before laying text out with `base_h`, `px`, `width` and the theme tokens.
-fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32, t: &Tokens) {
+/// MTEXT editor area with the formatted preview, `px` points per em for a `base_h` text, in
+/// `ink`; restores a pending caret position first. A `fixed` box wraps lines at `width`; otherwise
+/// lines run on and the box follows them (the laid-out size goes to `st.size`).
+fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32, fixed: bool, ink: Color32) {
     let id = edit_id();
     if let Some(at) = st.caret.take() {
         let mut s = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
@@ -536,10 +690,10 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
         s.store(ui.ctx(), id);
     }
     let fmt = st.fmt.clone();
-    let default_color = t.text;
+    let default_color = ink;
     let mut layouter = move |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| -> Arc<egui::Galley> {
         let mut job = LayoutJob::default();
-        job.wrap.max_width = wrap;
+        job.wrap.max_width = if fixed { wrap } else { f32::INFINITY };
         let s = text.as_str();
         let mut run = String::new();
         let mut cur: Option<CharFmt> = None;
@@ -547,7 +701,7 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
             if run.is_empty() {
                 return;
             }
-            let size = f.height.map_or(px, |h| (px * (h / base_h) as f32).clamp(6.0, 120.0));
+            let size = f.height.map_or(px, |h| stepped(px * (h / base_h) as f32));
             let color = f.color.map_or(default_color, color32);
             job.append(
                 run,
@@ -583,13 +737,21 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
     let out = egui::TextEdit::multiline(&mut buf)
         .id(id)
         .desired_width(width)
-        .desired_rows(5)
-        .margin(egui::Margin::symmetric(4, 4))
+        .desired_rows(1)
+        .frame(egui::Frame::NONE)
+        .margin(egui::Margin::same(MARGIN as i8))
+        .text_color(ink)
         .lock_focus(true)
         .char_limit(cadcraft_engine::mtext_edit::MAX_CHARS)
         .layouter(&mut layouter)
         .show(ui);
     out.response.response.clone().accessible_name(crate::tl!("Text"));
+    let size = out.galley.size();
+    if (size - st.size).length() > 0.5 {
+        // A box with no set width follows the text: lay it out again at its new size.
+        st.size = size;
+        ui.ctx().request_repaint();
+    }
     // On opening, and while the text is empty, the editor takes the focus; a field of the toolbar
     // the user clicked keeps it.
     let free = !crate::framework::widget_has_keyboard(ui.ctx());
@@ -633,7 +795,10 @@ mod tests {
             fmt: Formatted::default(),
             typing: CharFmt::default(),
             typing_at: 0,
-            top: 70.0,
+            size: egui::Vec2::ZERO,
+            strip: 0.0,
+            pending: None,
+            hosted: u64::MAX,
             sel: (0, 0),
             caret: None,
             focused: false,
@@ -642,7 +807,7 @@ mod tests {
         let mut harness = Harness::builder().with_size(vec2(1100.0, 300.0)).with_context_setup(install_diameter_glyph).build_ui_state(
             |ui, state| {
                 toolbar(ui, state, 2.5);
-                text_box(ui, state, 2.5, 20.0, 1000.0, &Tokens::get());
+                text_box(ui, state, 2.5, 20.0, 1000.0, true, Color32::BLACK);
             },
             state,
         );
@@ -663,7 +828,10 @@ mod tests {
             fmt: Formatted::default(),
             typing: CharFmt::default(),
             typing_at: 0,
-            top: 70.0,
+            size: egui::Vec2::ZERO,
+            strip: 0.0,
+            pending: None,
+            hosted: u64::MAX,
             sel: (0, 0),
             caret: None,
             focused: false,
@@ -672,7 +840,7 @@ mod tests {
         let mut harness = Harness::builder().with_size(vec2(1100.0, 300.0)).build_ui_state(
             |ui, state| {
                 toolbar(ui, state, 2.5);
-                text_box(ui, state, 2.5, 20.0, 1000.0, &Tokens::get());
+                text_box(ui, state, 2.5, 20.0, 1000.0, true, Color32::BLACK);
             },
             state,
         );
@@ -691,7 +859,10 @@ mod tests {
             fmt: Formatted::default(),
             typing: CharFmt::default(),
             typing_at: 0,
-            top: 70.0,
+            size: egui::Vec2::ZERO,
+            strip: 0.0,
+            pending: None,
+            hosted: u64::MAX,
             sel: (0, 0),
             caret: None,
             focused: false,
@@ -816,6 +987,76 @@ mod tests {
         assert!(app.session.editing_mtext().is_some_and(|m| m.contents.contains("second")), "TEXTEDIT is on the second MTEXT");
         frame(&mut app);
         assert_eq!(ctx.data_mut(|d| d.get_temp::<State>(state_id())).expect("editor open").fmt.text(), "second one");
+    }
+
+    /// The box sits where the text is and its letters follow the zoom, as the drawn text does: its
+    /// text starts at the insertion point (top left justified), a closer zoom shows bigger
+    /// letters, and the formatting tools are not inside the box.
+    #[test]
+    fn the_box_is_at_the_text_and_its_letters_follow_the_zoom() {
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let mut app = CadApp::new(Session::new(), Services::default());
+        app.run("mtext", serde_json::json!({ "at": [0, 20], "text": "Ghi chú", "height": 2.5, "width": 20 })).unwrap();
+        app.start("textedit");
+        app.session.input(cadcraft_engine::Input::Point(cadcraft_geom::Vec2::new(1.0, 19.0))).unwrap();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 800.0));
+        let boxed = |app: &mut CadApp, scale: f64| {
+            let xf = crate::canvas::Xf { rect: screen, center: cadcraft_geom::Vec2::new(10.0, 15.0), scale, twist: 0.0 };
+            app.canvas.xf = Some(xf);
+            for _ in 0..3 {
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| show(app, ui.ctx()));
+                out.textures_delta.clear();
+            }
+            let area = ctx.memory(|m| m.area_rect(egui::Id::unique("mtext_editor_area"))).expect("the box");
+            let strip = ctx.memory(|m| m.area_rect(egui::Id::unique("mtext_editor_strip"))).expect("the tools");
+            (area, strip, xf.to_screen(cadcraft_geom::Vec2::new(0.0, 20.0)))
+        };
+        let (near, strip, at) = boxed(&mut app, 20.0);
+        let text_top = near.top() + RULER_H + MARGIN;
+        assert!((near.left() + MARGIN - at.x).abs() < 2.0 && (text_top - at.y).abs() < 2.0, "text at {at:?}, box {near:?}");
+        assert!(!strip.intersects(near), "the tools are apart from the box: {strip:?} {near:?}");
+        let (far, _, _) = boxed(&mut app, 10.0);
+        assert!(near.height() > far.height() && near.width() > far.width(), "zooming in grows the box: {near:?} {far:?}");
+    }
+
+    /// Zooming in and out while a text is edited must not make egui rebuild its font atlas over
+    /// and over (#46 froze the app this way): once a zoom has been through its sizes, going
+    /// through them again uploads no new atlas, with a small atlas (2048 px, as on the web) and
+    /// letters as big as the editor makes them.
+    #[test]
+    fn zooming_while_editing_does_not_rebuild_the_font_atlas() {
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let mut app = CadApp::new(Session::new(), Services::default());
+        let text = "Móc treo \"A\",\"B\" ĐÀ THÉP lắp đặt tủ thiết bị 0123456789 QWXYZ";
+        app.run("mtext", serde_json::json!({ "at": [0, 20], "text": text, "height": 2.5, "width": 60 })).unwrap();
+        app.start("textedit");
+        app.session.input(cadcraft_engine::Input::Point(cadcraft_geom::Vec2::new(1.0, 19.0))).unwrap();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 900.0));
+        ctx.set_pixels_per_point(1.5);
+        // One sweep from far (letters a few points tall) to very near (hundreds of points) and back.
+        let scales: Vec<f64> = (0..48).map(|i| 0.5 * 1.12_f64.powi(i)).collect();
+        let sweep: Vec<f64> = scales.iter().chain(scales.iter().rev()).copied().collect();
+        let sweep_uploads = |app: &mut CadApp| {
+            let mut uploads = 0;
+            for &scale in &sweep {
+                app.canvas.xf = Some(crate::canvas::Xf { rect: screen, center: cadcraft_geom::Vec2::new(10.0, 18.0), scale, twist: 0.0 });
+                let input = egui::RawInput { screen_rect: Some(screen), max_texture_side: Some(2048), ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| show(app, ui.ctx()));
+                for (id, deltas) in &out.textures_delta.set {
+                    uploads += deltas.iter().filter(|d| *id == egui::TextureId::default() && d.pos.is_none()).count();
+                }
+                out.textures_delta.clear();
+            }
+            uploads
+        };
+        let first = sweep_uploads(&mut app);
+        assert!(ctx.data_mut(|d| d.get_temp::<State>(state_id())).is_some(), "the editor stayed open");
+        let again = sweep_uploads(&mut app);
+        assert!(first < sweep.len() / 4, "the first sweep rebuilt the atlas {first} times in {} frames", sweep.len());
+        assert_eq!(again, 0, "a second sweep through the same sizes rebuilt the atlas {again} times");
     }
 
     #[test]
