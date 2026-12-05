@@ -137,6 +137,13 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.dialog.dsettings", "Drafting Settings...", &[], None),
     #[cfg(not(target_arch = "wasm32"))]
     ("ui.updates.check", "Check for Updates…", &["Help", "Check for Updates…"], None),
+    // The web build offers the desktop edition (`windows_download`).
+    #[cfg(target_arch = "wasm32")]
+    ("ui.download.msi", "Installer (.msi)", &["Help", "Download for Windows", "Installer (.msi)"], None),
+    #[cfg(target_arch = "wasm32")]
+    ("ui.download.zip", "Portable (.zip)", &["Help", "Download for Windows", "Portable (.zip)"], None),
+    #[cfg(target_arch = "wasm32")]
+    ("ui.download.releases", "All releases…", &["Help", "Download for Windows", "All releases…"], None),
     ("ui.bugreport", "Report a Problem…", &["Help", "Report a Problem…"], None),
     ("ui.dialog.about", "About CADVie", &["Help", "About CADVie"], None),
     ("ui.dialog.commands", "Command Reference", &["Help", "CADVie Help"], Some("F1")),
@@ -174,6 +181,10 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
         return Some(r);
     }
     if let Some(r) = crate::bedit::route(app, id, params) {
+        return Some(r);
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let Some(r) = crate::windows_download::route(app, id) {
         return Some(r);
     }
     if let Some(r) = crate::blockmgr::route(app, id, params) {
@@ -890,15 +901,19 @@ pub(crate) fn entry_ui(ui: &mut egui::Ui, e: &Entry, clicked: &mut Option<String
 
 pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
     let t = crate::theme::Tokens::get();
-    let tree = tree(app);
     let mut clicked = None;
     egui::Panel::top("cc_menubar").exact_size(22.0).frame(egui::Frame::NONE.fill(t.chrome_dark).inner_margin(egui::Margin::symmetric(6, 0))).show(
         ui,
         |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 // Titles first, so a hovered title can take over before any menu is drawn.
-                let titles: Vec<egui::Response> = tree.iter().map(|(name, _)| ui.add(egui::Button::new(crate::i18n::menu(name)))).collect();
+                let titles: Vec<egui::Response> = MENUS.iter().map(|name| ui.add(egui::Button::new(crate::i18n::menu(name)))).collect();
                 switch_on_hover(ui.ctx(), &titles);
+                // The menus' items are gathered (every command, its shortcut and state) only while
+                // one of them is open or opening: not on every frame the bar is drawn.
+                let opening =
+                    titles.iter().any(|title| title.clicked() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(title)));
+                let tree = if opening { tree(app) } else { Vec::new() };
                 for ((menu, entries), title) in tree.iter().zip(&titles) {
                     egui::Popup::menu(title).show(|ui| {
                         if menu == "File" && app.file_providers.enabled() {
@@ -914,6 +929,13 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
                         }
                     });
                 }
+                // The web build: the desktop edition, at the far end of the bar.
+                #[cfg(target_arch = "wasm32")]
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if let Some(id) = crate::windows_download::bar_button(ui) {
+                        clicked = Some(id.to_string());
+                    }
+                });
             });
         },
     );

@@ -145,7 +145,11 @@ impl CadApp {
             egui::Theme::Light => craft_theme::Mode::Light,
             egui::Theme::Dark => craft_theme::Mode::Dark,
         };
-        let root = RootEnv::new().mode(mode).scale(Scale::new(self.shown_interface_scale()));
+        let mut root = RootEnv::new().mode(mode).scale(Scale::new(self.shown_interface_scale()));
+        // One sizes allocation for every frame: the runtime keys its resolved theme tokens and hit
+        // sizes on the sizes' identity, so a fresh `Arc` each frame (what `RootEnv::new` gives)
+        // re-derived the whole theme on every frame.
+        root.sizes = Arc::clone(&ROOT_SIZES);
         let app_modal = crate::docking::native_input_blocked(self, ctx).then_some(ViewportId::ROOT);
         FrameInput::new(root).commands(CommandInput::new().overrides(command_overrides())).host(Arc::clone(&self.framework_host)).app_modal(app_modal)
     }
@@ -193,6 +197,10 @@ impl CadApp {
         self.framework_dialogs.run(ui);
     }
 }
+
+/// The app's sizes (the defaults), shared by every frame's root values so the theme tokens
+/// resolved from them stay cached.
+static ROOT_SIZES: std::sync::LazyLock<Arc<craft_theme::AppSizes>> = std::sync::LazyLock::new(|| Arc::new(craft_theme::AppSizes::default()));
 
 /// The drawing's widget, the window's document canvas.
 pub(crate) fn drawing_id() -> egui::Id {
@@ -251,4 +259,20 @@ pub fn apply_frame(builder: egui::ViewportBuilder, frame: Option<&Decision>) -> 
 /// Whether CADCraft draws the title row: the frame is not the system's.
 pub fn draws_title_row(frame: Option<&Decision>) -> bool {
     frame.is_some_and(|decision| !matches!(decision.frame, craft_window::policy::Frame::Native))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Guards the theme cache: the runtime resolves the theme tokens again whenever the root
+    /// values carry sizes in another allocation, so two frames must hand it the same one.
+    #[test]
+    fn frames_share_one_sizes_allocation() {
+        let mut app = CadApp::new(cadcraft_engine::Session::new(), crate::Services::default());
+        let ctx = egui::Context::default();
+        let first = app.frame_input(&ctx, FrameOutput::default());
+        let second = app.frame_input(&ctx, FrameOutput::default());
+        assert!(Arc::ptr_eq(&first.root.sizes, &second.root.sizes));
+    }
 }

@@ -92,6 +92,8 @@ pub mod viewcube;
 pub mod vpscale;
 pub mod wblock;
 mod window_edges;
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod windows_download;
 
 pub mod exchange;
 mod file_provider_app;
@@ -151,6 +153,9 @@ pub struct UiState {
     /// Show an in-window menu bar (platforms without a native menu bar, or on request).
     pub in_window_menu: bool,
     pub start_tab: bool,
+    /// A web page a command asked to open (the web build's Download for Windows), opened in a
+    /// new browser tab at the end of the next frame.
+    pub open_url: Option<String>,
     pub dialog: Option<String>,
     pub history_lines: usize,
     /// The user's keyboard shortcuts ([`keys`]).
@@ -254,6 +259,7 @@ impl Default for UiState {
             properties_all: true,
             in_window_menu: !cfg!(target_os = "macos"),
             start_tab: false,
+            open_url: None,
             dialog: None,
             history_lines: 3,
             shortcuts: keys::UserKeys::new(),
@@ -1427,6 +1433,9 @@ impl CadApp {
         autosave::gpu_notice(self, ui.ctx());
         autosave::failure_notice(self, ui.ctx());
         self.run_framework_dialogs(ui);
+        if let Some(url) = self.ui.open_url.take() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        }
         // Last, so the edges' resize cursors win over the drawing area's.
         window_edges::show(ui.ctx());
         self.frame_ms = now_ms() - t0;

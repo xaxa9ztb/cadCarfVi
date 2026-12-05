@@ -184,10 +184,30 @@ Không chạy khi trang khác nhúng CADCraft (`?host=parent`, `data-host="page"
 - Bản web chạy **một luồng**: phần dựng lại display list chạy nền trên desktop
   (`crates/ui-egui/src/canvas/rebuild.rs`) không dùng trên wasm, nên bản vẽ rất lớn (hàng trăm nghìn
   đối tượng) sẽ giật khi mở hoặc zoom lần đầu.
+- **Đo khung hình** (Chromium không giao diện, WebGL2 qua SwiftShader, bản vẽ mẫu, cửa sổ 1600×900):
+  lúc không thao tác app không vẽ lại (mỗi `requestAnimationFrame` dưới 0,2 ms). Khi zoom/pan, mỗi
+  khung hình tốn khoảng 10 ms CPU; khoảng 1/4 số đó là việc tính lại toàn bộ màu và kích thước giao
+  diện ở mỗi khung hình, vì `framework.rs` tạo `RootEnv::new()` mới (kèm `Arc<AppSizes>` mới) nên bộ
+  nhớ đệm token của `craft-ui` luôn trượt. Nay dùng chung một `Arc` cho mọi khung hình: zoom/pan còn
+  khoảng 7 ms/khung hình (nhanh hơn ~30%), bản desktop cũng được lợi. Thanh menu cũng chỉ dựng danh
+  sách lệnh khi một menu đang mở.
+- Phần còn lại chủ yếu là khung bảng neo (`craft-ui` docking, khoảng 1/3 khung hình) và các bảng
+  Layer/Thuộc tính/Bộ công cụ. Bảng nào đóng thì không tốn gì; đóng bớt bảng ít dùng là cách nhanh
+  nhất để web mượt hơn trên máy yếu. `wasm-opt -O2` thay cho `-Oz` không nhanh hơn đo được.
+- Cách đo lại: bọc `window.requestAnimationFrame` để ghi thời gian từng callback, và dùng
+  `Profiler` của DevTools với bản `.wasm` chưa qua `wasm-opt` (`wasm-bindgen --keep-debug`) để có
+  tên hàm.
 - Hiện không dùng `SharedArrayBuffer`, nên **không cần** header COOP/COEP — host đơn giản hơn. Nếu sau
   này bật đa luồng (wasm threads / Web Worker), cần thêm hai header đó và kiểm tra lại việc nhúng iframe.
 
 ### 4.7. Tính năng không có trên web
+
+Thay vào đó, bản web có nút **⬇ Tải bản Windows** ở cuối thanh menu (cùng mục Trợ giúp ▸ Tải bản
+Windows và hai nút trên trang Bắt đầu): chọn **bản cài đặt (.msi)** hoặc **bản portable (.zip)**.
+Liên kết trỏ thẳng tới tệp của bản phát hành cùng phiên bản với bản web
+(`releases/download/vX.Y.Z/cadcraft-X.Y.Z-windows-x64.msi`), vì `web-pages.yml` chạy trên cùng thẻ
+`v*` với `windows-portable.yml`; "Tất cả bản phát hành…" mở trang bản mới nhất. Lệnh tự động hoá:
+`ui.download.msi`, `ui.download.zip`, `ui.download.releases` (trả về URL).
 
 Kiểm tra cập nhật (không cần: web luôn là bản mới nhất), agent qua MCP/kênh điều khiển TCP (thay bằng
 `window.cadcraft` trong trang), máy in hệ thống (dùng PDF), đọc phông hệ thống, xref theo đường dẫn.
