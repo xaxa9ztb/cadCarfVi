@@ -1574,3 +1574,5 @@ menu	View	视图
 	There is no file dialog here: copy the report instead.	此处没有文件对话框：请改为复制报告。
 	The report was saved: {file}	报告已保存：{file}
 	Could not save the report: {error}	无法保存报告：{error}
+	Monochrome for all layouts	所有布局使用单色
+	Use {table} as the plot style table of every layout	将 {table} 用作所有布局的打印样式表

@@ -229,6 +229,48 @@ pub fn sheet(d: &Drawing, layout: &str) -> Option<Sheet> {
     Some(Sheet::from_page(&l.page, page_unit_mm(d, &l.page)))
 }
 
+/// Where a layout's sheet lies in its paper space when its page setup plots a window or its
+/// extents: the paper and its printable area, in layout units, as the plot places them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheetFrame {
+    pub paper: Bounds2,
+    pub printable: Bounds2,
+}
+
+/// Paper units per drawing unit for a plot of `b` on `sheet`: the given scale, else fitted to
+/// the printable area when `fit`, else 1.
+pub fn plot_scale(b: &Bounds2, sheet: &Sheet, fit: bool, scale: Option<f64>) -> f64 {
+    if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0)
+        && !fit
+    {
+        return s;
+    }
+    if !fit || b.is_empty() {
+        return 1.0;
+    }
+    let s = (sheet.printable.width() / b.width().max(1e-12)).min(sheet.printable.height() / b.height().max(1e-12));
+    if s.is_finite() && s > 0.0 { s } else { 1.0 }
+}
+
+/// The [`SheetFrame`] of layout `layout`, when its page setup places the plot (a window, a
+/// display view or its extents); `None` when it plots the sheet as drawn.
+pub fn sheet_frame(d: &Drawing, layout: &str) -> Option<SheetFrame> {
+    let l = d.layouts.iter().find(|l| l.name == layout).or_else(|| d.layout(layout))?;
+    let sheet = Sheet::from_page(&l.page, page_unit_mm(d, &l.page));
+    let saved = saved_layout_plot(d, &l.name, &l.page);
+    let w = saved.window?;
+    let s = plot_scale(&w, &sheet, saved.fit, saved.scale);
+    // As the plotter places it: the window's centre on the printable area's, else its corner on
+    // the printable area's corner.
+    let (from, to) = if saved.center { (w.center(), sheet.printable.center()) } else { (w.min, sheet.printable.min) };
+    let back = |p: Vec2| from + (p - to) * (1.0 / s);
+    let frame = SheetFrame {
+        paper: Bounds2::new(back(Vec2::ZERO), back(sheet.size)),
+        printable: Bounds2::new(back(sheet.printable.min), back(sheet.printable.max)),
+    };
+    (frame.paper.min.is_finite() && frame.paper.max.is_finite()).then_some(frame)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,6 +500,52 @@ pub fn saved_layout_plot(d: &Drawing, name: &str, page: &PageSetup) -> SavedPlot
         saved.window = (b.min.is_finite() && b.max.is_finite() && b.width() > 0.0 && b.height() > 0.0).then_some(b);
     }
     saved
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+    use cadcraft_doc::Layout;
+
+    fn drawing(area: &str, fit: bool) -> Drawing {
+        let mut d = Drawing::new_metric();
+        let mut l = Layout::new("L1", 1);
+        l.page = PageSetup {
+            width_mm: 297.0,
+            height_mm: 420.0,
+            landscape: true,
+            margins_mm: [5.0; 4],
+            plot_area: area.into(),
+            plot_window: [1000.0, 2000.0, 1840.0, 2594.0],
+            scale_to_fit: fit,
+            scale: 1.0,
+            center: true,
+            ..PageSetup::default()
+        };
+        d.layouts.push(l);
+        d
+    }
+
+    /// A window fitted to the paper shows the sheet around that window, not at the origin.
+    #[test]
+    fn a_fitted_window_shows_the_sheet_around_it() {
+        let f = sheet_frame(&drawing("window", true), "L1").expect("a placed plot");
+        let w = Bounds2::new(Vec2::new(1000.0, 2000.0), Vec2::new(1840.0, 2594.0));
+        let inside = |b: &Bounds2, w: &Bounds2| {
+            b.min.x <= w.min.x + 1e-6 && b.min.y <= w.min.y + 1e-6 && b.max.x >= w.max.x - 1e-6 && b.max.y >= w.max.y - 1e-6
+        };
+        assert!(inside(&f.printable, &w), "{f:?}");
+        assert!(inside(&f.paper, &f.printable), "{f:?}");
+        assert!(f.printable.center().dist(w.center()) < 1e-6, "centred: {f:?}");
+        // Fitted: the window touches the printable area on one axis.
+        assert!((f.printable.width() - w.width()).abs() < 1e-6 || (f.printable.height() - w.height()).abs() < 1e-6, "{f:?}");
+    }
+
+    /// A layout that plots its sheet keeps the sheet where it is drawn.
+    #[test]
+    fn the_sheet_area_has_no_frame() {
+        assert_eq!(sheet_frame(&drawing("layout", false), "L1"), None);
+    }
 }
 
 #[cfg(test)]

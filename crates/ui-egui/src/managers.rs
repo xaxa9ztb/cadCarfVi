@@ -583,6 +583,15 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
                     }
                 }
             });
+            // Named plot styles take monochrome.stb, colour-dependent ones monochrome.ctb.
+            let mono = if d.header.i64("PSTYLEMODE", 1) == 0 { cadcraft_doc::MONOCHROME_STB } else { cadcraft_doc::MONOCHROME_CTB };
+            if left
+                .button(crate::tl!("Monochrome for all layouts"))
+                .on_hover_text(crate::tf!("Use {table} as the plot style table of every layout", table = mono.to_string()))
+                .clicked()
+            {
+                action = Some(("pagesetup", json!({ "allLayouts": true, "plotStyleTable": mono })));
+            }
             let Some((_, name, page)) = layouts.iter().find(|l| l.1 == sel) else { return };
             right.label(RichText::new(format!("Page setup of {name}")).strong());
             let paper_mm = cadcraft_render::paper::page_unit_mm(d, page) == 1.0;

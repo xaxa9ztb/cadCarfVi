@@ -146,6 +146,7 @@ pub(crate) fn build_space_within(
     };
     if let Space::Paper(name) = space {
         b.list.sheet = paper::sheet(d, name);
+        b.list.sheet_frame = paper::sheet_frame(d, name);
     }
     if let Some(store) = d.space(space) {
         let paper = matches!(space, Space::Paper(_));

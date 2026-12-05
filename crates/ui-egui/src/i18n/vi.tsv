@@ -2367,3 +2367,5 @@ menu	Modify	Hiệu chỉnh
 	There is no file dialog here: copy the report instead.	Không có hộp thoại lưu tệp ở đây: hãy sao chép báo cáo.
 	The report was saved: {file}	Đã lưu báo cáo: {file}
 	Could not save the report: {error}	Không lưu được báo cáo: {error}
+	Monochrome for all layouts	Đơn sắc cho mọi layout
+	Use {table} as the plot style table of every layout	Dùng {table} làm bảng kiểu in cho mọi layout

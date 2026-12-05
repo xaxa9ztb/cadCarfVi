@@ -1340,19 +1340,23 @@ fn paint_canvas(frame: CanvasPaint<'_>) {
     }));
     ensure_list(app, &xf_paper, &views, ui.ctx());
     let sheet = app.canvas.list.as_ref().and_then(|l| l.sheet);
+    let frame = app.canvas.list.as_ref().and_then(|l| l.sheet_frame);
     let surround = Color32::from_rgb(0x50, 0x57, 0x63);
     let (bg, paper_rect) = match sheet {
         Some(sh) => {
             // Paper space: grey surround, the sheet with a shadow, the printable area dashed.
+            // A page setup that plots a window or the extents shows the sheet where the plot
+            // places it.
+            let (sheet_box, printable) = frame.map_or((sh.bounds(), sh.printable), |f| (f.paper, f.printable));
             painter.rect_filled(rect, 0.0, surround);
-            let a = xf_paper.to_screen(Vec2::new(0.0, sh.size.y));
-            let b = xf_paper.to_screen(Vec2::new(sh.size.x, 0.0));
+            let a = xf_paper.to_screen(Vec2::new(sheet_box.min.x, sheet_box.max.y));
+            let b = xf_paper.to_screen(Vec2::new(sheet_box.max.x, sheet_box.min.y));
             let paper = Rect::from_two_pos(a, b);
             painter.rect_filled(paper.translate(vec2(5.0, 5.0)), 0.0, Color32::from_black_alpha(110));
             painter.rect_filled(paper, 0.0, t.paper);
             let pa = Rect::from_two_pos(
-                xf_paper.to_screen(Vec2::new(sh.printable.min.x, sh.printable.max.y)),
-                xf_paper.to_screen(Vec2::new(sh.printable.max.x, sh.printable.min.y)),
+                xf_paper.to_screen(Vec2::new(printable.min.x, printable.max.y)),
+                xf_paper.to_screen(Vec2::new(printable.max.x, printable.min.y)),
             );
             painter.extend(dashed_rect(painter.clip_rect(), pa, Stroke::new(1.0, Color32::from_gray(150)), 4.0, 4.0));
             (Rgb(t.paper.r(), t.paper.g(), t.paper.b()), Some(paper))
