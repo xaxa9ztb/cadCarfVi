@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .interactive(|_| Ok(Box::new(BreakM::default()))),
         CommandSpec::new("datalink", "Data Link...", run_datalink)
             .menu(&["Insert", "Data Link..."])
-            .params("{handle, path (.csv, .txt/.tsv tab-separated), startRow? (default: below the title), remove?: bool} → {rows, cols}"),
+            .params("{handle, path (.csv, .txt/.tsv tab-separated, .xlsx Excel workbook: each cell's shown value, a formula's last result; dates read as serial numbers), sheet? (worksheet name; default the first), startRow? (default: below the title), remove?: bool} → {rows, cols}"),
         CommandSpec::new("datalinkupdate", "Update Data Links", run_update)
             .params(
                 "{handles?} (default: every linked table) → {updated, errors}; a link saved in the drawing is read only from the drawing's \
@@ -272,15 +272,20 @@ fn remember_link(st: &mut DocState, real: std::path::PathBuf) {
 
 /// Read a linked file through the host (natively the file system; not on the web).
 fn read_link(id: &str, file: &std::path::Path) -> Result<String> {
+    let bytes = read_link_bytes(id, file)?;
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
+}
+
+/// The bytes of a linked file, read within the automation roots and [`MAX_LINK_BYTES`].
+fn read_link_bytes(id: &str, file: &std::path::Path) -> Result<Vec<u8>> {
     let path = file.display();
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::file_access::check_read(file).map_err(|e| bad(id, e))?;
         // The limit is enforced on the bytes read, not on reported metadata, so a device or FIFO
         // that misreports its length can't be buffered to EOF.
-        let bytes = crate::capped_read::read_capped(file, MAX_LINK_BYTES).map_err(|e| bad(id, format!("{path}: {e}")))?;
-        let text = String::from_utf8_lossy(&bytes);
-        Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
+        crate::capped_read::read_capped(file, MAX_LINK_BYTES).map_err(|e| bad(id, format!("{path}: {e}")))
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -335,11 +340,10 @@ fn update(s: &mut Session, h: Handle, folder: Option<&std::path::Path>, chosen: 
         _ => return Err(bad(id, "object is not a table")),
     };
     let file = link_file(id, &link.path, s.state()?, folder, chosen)?;
-    let text = read_link(id, &file)?;
+    let data = link_rows(id, &file, &link)?;
     if chosen && let Ok(real) = std::fs::canonicalize(&file) {
         remember_link(s.state_mut()?, real);
     }
-    let data = parse_csv(&text, separator(&link.path, &text));
     let mut size = (0, 0);
     edit(s, &json!({ "handle": h.hex() }), id, |t| {
         fill(t, link.start_row, &data);
@@ -347,6 +351,23 @@ fn update(s: &mut Session, h: Handle, folder: Option<&std::path::Path>, chosen: 
         Ok(())
     })?;
     Ok(size)
+}
+
+/// The rows of a linked file: a worksheet of an Excel workbook, else delimited text.
+fn link_rows(id: &str, file: &std::path::Path, link: &DataLink) -> Result<Vec<Vec<String>>> {
+    let ext = std::path::Path::new(&link.path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if ext == "xls" {
+        return Err(bad(id, format!("{}: the old Excel format (.xls) can't be read; save the workbook as .xlsx or CSV", link.path)));
+    }
+    if matches!(ext.as_str(), "xlsx" | "xlsm") {
+        let bytes = read_link_bytes(id, file)?;
+        if !super::xlsx::is_zip(&bytes) {
+            return Err(bad(id, format!("{}: not an Excel workbook", link.path)));
+        }
+        return super::xlsx::read(&bytes, link.sheet.as_deref(), MAX_ROWS, MAX_COLS).map_err(|e| bad(id, format!("{}: {e}", link.path)));
+    }
+    let text = read_link(id, file)?;
+    Ok(parse_csv(&text, separator(&link.path, &text)))
 }
 
 fn run_datalink(s: &mut Session, p: &Value) -> Result<Value> {
@@ -358,11 +379,12 @@ fn run_datalink(s: &mut Session, p: &Value) -> Result<Value> {
         })?;
         return Ok(json!({ "removed": true }));
     }
-    let path = str_param(p, "path").map(str::trim).filter(|x| !x.is_empty()).ok_or_else(|| bad(id, "`path` of a CSV file is required"))?.to_string();
+    let path = str_param(p, "path").map(str::trim).filter(|x| !x.is_empty()).ok_or_else(|| bad(id, "`path` of a CSV or Excel file is required"))?.to_string();
     let start = usize_param(p, "startRow");
+    let sheet = str_param(p, "sheet").map(str::trim).filter(|x| !x.is_empty()).map(|x| x.chars().take(255).collect::<String>());
     let r = edit(s, p, id, |t| {
         let start_row = start.unwrap_or(usize::from(t.title)).min(t.cells.len());
-        t.data_link = Some(DataLink { path: path.clone(), start_row });
+        t.data_link = Some(DataLink { path: path.clone(), start_row, sheet: sheet.clone() });
         Ok(())
     })?;
     let h = r.get("handle").and_then(Value::as_str).and_then(Handle::parse_hex).ok_or_else(|| bad(id, "no table"))?;
@@ -479,5 +501,25 @@ mod tests {
         let text = text.expect("read link");
         let rows = parse_csv(&text, separator("bom.csv", &text));
         assert_eq!(rows, vec![vec!["Item, name", "Qty"], vec!["Bolt", "4"]]);
+    }
+
+    /// DATALINK fills a table from a worksheet of an Excel workbook picked by name, and the link
+    /// keeps the sheet for DATALINKUPDATE.
+    #[test]
+    fn links_an_excel_worksheet() {
+        let path = std::env::temp_dir().join(format!("cadcraft_link_{}.xlsx", std::process::id()));
+        std::fs::write(&path, super::super::xlsx::tests::workbook()).expect("write temp xlsx");
+        let mut s = crate::Session::new();
+        let t = s.execute("table", &serde_json::json!({"at": [0, 0], "rows": 2, "cols": 2})).expect("table");
+        let h = t["handle"].as_str().expect("handle").to_string();
+        let path_s = path.to_string_lossy().to_string();
+        let r = s.execute("datalink", &serde_json::json!({"handle": h, "path": path_s, "sheet": "Giá thành", "startRow": 0}));
+        let _ = std::fs::remove_file(&path);
+        let r = r.expect("datalink");
+        assert_eq!((r["rows"].as_u64(), r["cols"].as_u64()), (Some(3), Some(4)));
+        let hh = Handle::parse_hex(&h).expect("hex");
+        let Some(EntityKind::Table(t)) = s.doc().expect("doc").entity(hh).map(|e| e.kind.clone()) else { panic!("a table") };
+        assert_eq!(t.cells[2][1].text, "Thép & bê tông");
+        assert_eq!(t.data_link.and_then(|l| l.sheet).as_deref(), Some("Giá thành"));
     }
 }

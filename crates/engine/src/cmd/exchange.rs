@@ -40,6 +40,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .menu(&["File", "Import PDF..."])
             .alias(&["pdfi"])
             .params("{path | data: base64, name?: \"x.pdf\", page?: 1.. (default 1), password?, at?: [x,y] (default 0,0), scale?: (default 1), text?: true, fills?: true, lineweights?: true} → {imported, handles, layers, pages, page, warnings?}: vector paths, fills and supported text become editable objects; raster images and other unsupported content are reported. A scanned PDF has no editable vector content"),
+        CommandSpec::new("pdfattach", "PDF Underlay...", run_pdfattach)
+            .menu(&["Insert", "PDF Underlay..."])
+            .params("{path | data: base64, name?: \"x.pdf\", page?: 1.. (default 1), password?, at?: [x,y] (default 0,0), scale?: (default 1), text?: true, fills?: true, lineweights?: true, layer? (default \"PDF underlay\"), lock?: bool (default true: the layer is locked, so the page fades and can be snapped to but not changed), fade?: 0..90 (layer transparency, default unchanged)} → {handle, block, page, pages, objects, warnings?}: the page's vector content becomes one block reference to trace over; raster images (scanned PDFs) are not shown"),
         CommandSpec::new("export", "Export...", run_export)
             .menu(&["File", "Export..."])
             .alias(&["exp"])
@@ -61,9 +64,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("attach", "Attach", |s, p| match str_param(p, "path").map(extension) {
             Some(e) if super::image::is_image_ext(&e) => super::image::run_imageattach(s, p),
-            _ => Err(EngineError::Other("ATTACH is not available yet for this file: only raster images (PNG, JPEG, BMP, TIFF; see IMAGEATTACH) can be attached, PDF/DWF/DGN underlays can't be shown yet".into())),
+            Some(e) if e == "pdf" => run_pdfattach(s, p),
+            _ => Err(EngineError::Other("ATTACH is not available yet for this file: only raster images (PNG, JPEG, BMP, TIFF; see IMAGEATTACH) and PDF pages (see PDFATTACH) can be attached, DWF/DGN underlays can't be shown yet".into())),
         })
-        .params("{path: image file, …} as IMAGEATTACH; other file types are not available yet"),
+        .params("{path: image file, …} as IMAGEATTACH, or {path: PDF file, …} as PDFATTACH; other file types are not available yet"),
         CommandSpec::new("share", "Share", |_, _| {
             Err(EngineError::Other("SHARE is not available yet: there is no online service to share through; EXPORT or PUBLISH the drawing and send the file".into()))
         })
@@ -271,6 +275,112 @@ fn run_pdfimport(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("pdfimport", format!("{} is not a PDF file", source_name(&name))));
     }
     import_pdf(s, "pdfimport", p, &bytes, &name, at, scale)
+}
+
+/// The options the PDF reader takes from a PDFIMPORT or PDFATTACH call.
+fn pdf_options(s: &Session, p: &Value) -> Result<Value> {
+    let unit = 25.4 / 72.0 * units_per_mm(s.doc()?);
+    let mut options = serde_json::Map::new();
+    options.insert("unit".into(), json!(unit));
+    for key in ["page", "password", "text", "fills", "lineweights"] {
+        if let Some(value) = p.get(key) {
+            options.insert(key.into(), value.clone());
+        }
+    }
+    Ok(Value::Object(options))
+}
+
+/// Characters a block or layer name can't hold.
+fn name_safe(n: &str) -> String {
+    let n: String = n.chars().map(|c| if c.is_control() || "<>/\\\":;?*|,=`".contains(c) { '_' } else { c }).take(200).collect();
+    if n.trim().is_empty() { "PDF".into() } else { n }
+}
+
+/// PDFATTACH: a PDF page's vector content as one block reference to trace over. A drawing has
+/// no PDF underlay object of its own yet, so the page is kept as a block (`PDF-<file>-p<page>`)
+/// whose objects are on layer 0, inserted on its own layer: freezing, locking or fading that
+/// layer acts on the whole page, and erasing the reference detaches it.
+fn run_pdfattach(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "pdfattach";
+    let (at, scale) = placement(cmd, p)?;
+    let (bytes, name) = source_file(cmd, p, "attach.pdf")?;
+    if !is_pdf(&bytes) {
+        return Err(bad(cmd, format!("{} is not a PDF file", source_name(&name))));
+    }
+    let layer = name_safe(str_param(p, "layer").unwrap_or("PDF underlay"));
+    let lock = bool_or(p, "lock", true);
+    let fade = match p.get("fade") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_u64().filter(|f| *f <= 90).ok_or_else(|| bad(cmd, "`fade` must be a whole number from 0 to 90"))? as u8),
+    };
+    let read = PDF_IMPORT.get().ok_or_else(|| bad(cmd, "PDF pages can't be read in this build"))?;
+    let (src, pages) = read(&bytes, &pdf_options(s, p)?).map_err(|e| bad(cmd, e))?;
+    let page = p.get("page").and_then(Value::as_u64).unwrap_or(1);
+    if src.model.is_empty() {
+        let detail = src.read_notes.join("; ");
+        let mut message = format!("page {page} has no vector content to show; a scanned PDF is an image: convert the page to PNG or JPEG and attach it with IMAGEATTACH");
+        if !detail.is_empty() {
+            message.push_str(&format!(". {detail}"));
+        }
+        return Err(bad(cmd, message));
+    }
+    let stem = std::path::Path::new(&name).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let space = s.space();
+    let mut common = s.current_common();
+    common.layer = layer.clone();
+    let d = s.doc_mut()?;
+    merge_tables(d, &src);
+    let renames = crate::cmd::merge::block_renames(d, &src, None);
+    for (from, to) in &renames {
+        let Some(b) = src.blocks.get(from) else { continue };
+        let mut nb = (**b).clone();
+        nb.name = to.clone();
+        nb.entities = Default::default();
+        for e in b.entities.iter() {
+            let e = adopt(d, e, &renames);
+            nb.entities.push(e);
+        }
+        d.blocks.insert(to.clone(), Arc::new(nb));
+    }
+    let base = name_safe(&format!("PDF-{stem}-p{page}"));
+    let block = (1..).map(|i| if i == 1 { base.clone() } else { format!("{base}-{i}") }).find(|n| d.blocks.get(n).is_none()).unwrap_or(base);
+    let mut b = cadcraft_doc::Block::new(&block);
+    b.description = format!("Page {page} of {}", source_name(&name));
+    let mut objects = 0;
+    for e in src.model.iter() {
+        let mut e = adopt(d, e, &renames);
+        e.common.layer = "0".into();
+        b.entities.push(e);
+        objects += 1;
+    }
+    d.blocks.insert(block.clone(), Arc::new(b));
+    d.ensure_layer(&layer);
+    for l in d.layers.iter_mut().filter(|l| l.name.eq_ignore_ascii_case(&layer)) {
+        if lock {
+            l.locked = true;
+        }
+        if let Some(f) = fade {
+            l.transparency = f;
+        }
+    }
+    let ins = cadcraft_doc::Insert { block: block.clone(), insert: at.to3(0.0), scale: cadcraft_geom::Vec3::new(scale, scale, 1.0), ..Default::default() };
+    let h = d.add(&space, common, EntityKind::Insert(ins))?;
+    for note in &src.read_notes {
+        s.echo(note.clone());
+    }
+    let mut message = format!("Page {page} of {pages} of {} attached as block {block} on layer {layer}", source_name(&name));
+    if !src.read_notes.is_empty() {
+        message.push_str(". Some PDF content was left out or approximated: see the command history.");
+    }
+    Ok(json!({
+        "handle": h.hex(),
+        "block": block,
+        "page": page,
+        "pages": pages,
+        "objects": objects,
+        "warnings": src.read_notes,
+        "message": message,
+    }))
 }
 
 fn import_pdf(s: &mut Session, cmd: &str, p: &Value, bytes: &[u8], name: &str, at: Vec2, scale: f64) -> Result<Value> {
@@ -734,6 +844,42 @@ mod tests {
         Ok(())
     }
 
+    /// A stand-in PDF reader: every page is one 100 x 50 rectangle of lines, at 1 unit per point.
+    fn fake_pdf(_: &[u8], _: &Value) -> std::result::Result<(Drawing, usize), String> {
+        let mut d = Drawing::new_metric();
+        let pts = [(0.0, 0.0), (100.0, 0.0), (100.0, 50.0), (0.0, 50.0)];
+        for i in 0..4 {
+            let (a, b) = (pts[i], pts[(i + 1) % 4]);
+            let line = Line { a: Vec3::new(a.0, a.1, 0.0), b: Vec3::new(b.0, b.1, 0.0) };
+            d.add(&Space::Model, Common { layer: "PDF_Geometry".into(), ..Common::default() }, EntityKind::Line(line)).unwrap();
+        }
+        Ok((d, 3))
+    }
+
+    #[test]
+    fn pdfattach_inserts_the_page_as_one_locked_reference() {
+        set_pdf_import(test_pdf);
+        let mut s = Session::new();
+        let data = base64_encode(b"%PDF-1.7 stand-in");
+        let r = s.execute("pdfattach", &json!({"data": data, "name": "plan.pdf", "page": 2, "at": [10, 20], "scale": 2})).unwrap();
+        assert_eq!(r["objects"], 4);
+        let d = s.doc().unwrap();
+        let h = Handle::parse_hex(r["handle"].as_str().unwrap()).unwrap();
+        let e = d.entity(h).unwrap();
+        let EntityKind::Insert(ins) = &e.kind else { panic!("a block reference") };
+        assert_eq!(ins.block, "PDF-plan-p2");
+        assert!(d.layer(&e.common.layer).is_some_and(|l| l.locked), "the underlay's layer is locked");
+        let b = cadcraft_doc::entity_bounds(d, e, 0);
+        assert!(b.width() > 199.0 && b.min.x > 9.0, "{b:?}");
+        assert!(d.blocks.get("PDF-plan-p2").unwrap().entities.iter().all(|e| e.common.layer == "0"));
+        // The model holds only the reference; a second attach gets its own block.
+        assert_eq!(d.model.len(), 1);
+        let r = s.execute("attach", &json!({"path": "x.pdf", "data": data})).err();
+        assert!(r.is_some(), "a path outside the roots or missing is refused, not crashed");
+        let again = s.execute("pdfattach", &json!({"data": data, "name": "plan.pdf", "page": 2})).unwrap();
+        assert_eq!(again["block"], "PDF-plan-p2-2");
+    }
+
     #[test]
     fn web_export_delivers_a_download_instead_of_writing_a_path() {
         deliver_file("export", "Drawing1.svg", b"<svg/>", Some(record)).unwrap();
@@ -768,6 +914,12 @@ mod tests {
         s
     }
 
+    /// The PDF reader every test here installs (the hook is process-wide): a file whose bytes say
+    /// "scan" is a scanned page, anything else a vector page ([`fake_pdf`]).
+    fn test_pdf(bytes: &[u8], o: &Value) -> std::result::Result<(Drawing, usize), String> {
+        if bytes.windows(4).any(|w| w == b"scan") { scanned_pdf(bytes, o) } else { fake_pdf(bytes, o) }
+    }
+
     fn scanned_pdf(_: &[u8], _: &Value) -> std::result::Result<(Drawing, usize), String> {
         let mut drawing = Drawing::new_metric();
         drawing.read_notes.push("PDF: 1 raster image was not imported".into());
@@ -776,7 +928,7 @@ mod tests {
 
     #[test]
     fn scanned_pdf_does_not_open_or_import_as_an_empty_drawing() {
-        set_pdf_import(scanned_pdf);
+        set_pdf_import(test_pdf);
         let data = base64_encode(b"%PDF-1.7 synthetic scan");
         let mut s = Session::new();
         let before = s.doc().unwrap().model.len();
@@ -784,7 +936,9 @@ mod tests {
         assert!(open.contains("no editable vector content") && open.contains("raster image"), "{open}");
         let import = s.execute("pdfimport", &json!({ "data": data, "name": "scan.pdf" })).unwrap_err().to_string();
         assert!(import.contains("manual tracing") && import.contains("raster image"), "{import}");
-        assert_eq!(s.doc().unwrap().model.len(), before, "no empty drawing was opened or imported");
+        let attach = s.execute("pdfattach", &json!({ "data": data, "name": "scan.pdf" })).unwrap_err().to_string();
+        assert!(attach.contains("IMAGEATTACH"), "{attach}");
+        assert_eq!(s.doc().unwrap().model.len(), before, "no empty drawing was opened, imported or attached");
     }
 
     #[test]
