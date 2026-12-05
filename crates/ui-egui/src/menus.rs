@@ -186,6 +186,9 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
     if let Some(r) = crate::bedit::route(app, id, params) {
         return Some(r);
     }
+    if let Some(r) = crate::refeditdlg::route(app, id, params) {
+        return Some(r);
+    }
     if let Some(r) = crate::ribbon::route(app, id, params) {
         return Some(r);
     }
