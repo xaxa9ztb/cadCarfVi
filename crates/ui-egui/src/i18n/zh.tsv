@@ -1546,3 +1546,22 @@ menu	View	视图
 	Project Page on GitHub…	GitHub 项目页面…
 	Touch Mode	触控模式
 	Automatic	自动
+	Report a Problem…	报告问题…
+	Report a Problem	报告问题
+	Report this Problem…	报告此问题…
+	Tell the developers what went wrong. The app adds its version, your system and its recent log, so the problem can be found.	告诉开发者出了什么问题。应用会附上版本、系统信息和最近的日志，便于查找问题。
+	What happened? What were you doing? (optional)	发生了什么？当时您在做什么？（可选）
+	Include the recent log	附上最近的日志
+	Include the recent command history	附上最近的命令历史
+	Include the internal error	附上内部错误信息
+	What will be sent	将发送的内容
+	Send opens a new issue on the project's GitHub page in your browser; you need a GitHub account. Nothing is sent until you submit it there. Read the report first: it can contain file names from your commands.	“发送”会在浏览器中打开项目 GitHub 页面的新建 issue；需要 GitHub 账号。在该页面提交之前不会发送任何内容。请先阅读报告：其中可能包含命令中的文件名。
+	Send on GitHub…	通过 GitHub 发送…
+	Copy Report	复制报告
+	Save Report…	保存报告…
+	The report was too long for the page, so it was copied: paste it into the issue.	报告太长，已复制到剪贴板：请粘贴到 issue 中。
+	The issue page opened in your browser. Press Submit there to send the report.	issue 页面已在浏览器中打开。在那里点击 Submit 发送报告。
+	The report was copied to the clipboard.	报告已复制到剪贴板。
+	There is no file dialog here: copy the report instead.	此处没有文件对话框：请改为复制报告。
+	The report was saved: {file}	报告已保存：{file}
+	Could not save the report: {error}	无法保存报告：{error}

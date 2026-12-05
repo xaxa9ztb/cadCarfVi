@@ -137,6 +137,7 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.dialog.dsettings", "Drafting Settings...", &[], None),
     #[cfg(not(target_arch = "wasm32"))]
     ("ui.updates.check", "Check for Updates…", &["Help", "Check for Updates…"], None),
+    ("ui.bugreport", "Report a Problem…", &["Help", "Report a Problem…"], None),
     ("ui.dialog.about", "About CADVie", &["Help", "About CADVie"], None),
     ("ui.dialog.commands", "Command Reference", &["Help", "CADVie Help"], Some("F1")),
     ("ui.toggle.history", "Command History", &["Window", "Command History"], Some("F2")),
@@ -632,6 +633,7 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
             crate::updates_ui::check_now(app);
             Ok(Value::Null)
         }
+        "ui.bugreport" => crate::bugreport::command(app, params),
         "ui.dialog.close" => {
             app.ui.dialog = None;
             Ok(Value::Null)

@@ -140,7 +140,14 @@ mod web {
     }
 
     pub fn start() {
-        eframe::WebLogger::init(log::LevelFilter::Info).ok();
+        // Records also stay in memory for Help ▸ Report a Problem…, which names the browser too.
+        static LOGGER: std::sync::OnceLock<cadcraft_ui_egui::bugreport::Tee<eframe::WebLogger>> = std::sync::OnceLock::new();
+        if log::set_logger(LOGGER.get_or_init(|| cadcraft_ui_egui::bugreport::Tee(eframe::WebLogger::new(log::LevelFilter::Info)))).is_ok() {
+            log::set_max_level(log::LevelFilter::Info);
+        }
+        if let Some(agent) = web_sys::window().and_then(|w| w.navigator().user_agent().ok()) {
+            cadcraft_ui_egui::bugreport::set_platform(&agent);
+        }
         // DWG is read and written in the page: a browser tab can't start the worker process the
         // desktop app isolates the third-party DWG code in. The size limits still apply, but a
         // damaged DWG that makes that code panic or run out of memory ends this page (the web
