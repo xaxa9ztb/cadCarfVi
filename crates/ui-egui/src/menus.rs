@@ -908,6 +908,11 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
             egui::MenuBar::new().ui(ui, |ui| {
                 // Titles first, so a hovered title can take over before any menu is drawn.
                 let titles: Vec<egui::Response> = MENUS.iter().map(|name| ui.add(egui::Button::new(crate::i18n::menu(name)))).collect();
+                // The web build: the desktop edition, right after Help.
+                #[cfg(target_arch = "wasm32")]
+                if let Some(id) = crate::windows_download::bar_button(ui) {
+                    clicked = Some(id.to_string());
+                }
                 switch_on_hover(ui.ctx(), &titles);
                 // The menus' items are gathered (every command, its shortcut and state) only while
                 // one of them is open or opening: not on every frame the bar is drawn.
@@ -929,13 +934,6 @@ pub fn menu_bar(app: &mut CadApp, ui: &mut egui::Ui) {
                         }
                     });
                 }
-                // The web build: the desktop edition, at the far end of the bar.
-                #[cfg(target_arch = "wasm32")]
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(id) = crate::windows_download::bar_button(ui) {
-                        clicked = Some(id.to_string());
-                    }
-                });
             });
         },
     );
