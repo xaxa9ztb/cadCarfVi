@@ -96,6 +96,8 @@ pub mod viewcube;
 pub mod vpscale;
 pub mod wblock;
 mod window_edges;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod win_update;
 #[cfg(any(target_arch = "wasm32", test))]
 pub mod windows_download;
 

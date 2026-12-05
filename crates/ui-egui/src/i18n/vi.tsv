@@ -2413,3 +2413,43 @@ menu	Modify	Hiệu chỉnh
 	PDF Underlay...	Nền PDF...
 	Attach PDF Underlay	Chèn nền PDF
 	Attach Page	Chèn trang
+# Update dialogs (craft-update's words) and the Windows self-update (win_update).
+	Update available	Có bản cập nhật
+	{app} {version} is available with the latest features and bug fixes.	Đã có {app} {version} với các tính năng mới nhất và bản sửa lỗi.
+	Update and Restart	Cập nhật và khởi động lại
+	Restart to Update	Khởi động lại để cập nhật
+	Save and Update	Lưu và cập nhật
+	Saving your work…	Đang lưu công việc của bạn…
+	Download	Tải về
+	What's New	Có gì mới
+	All releases are listed at	Tất cả các phiên bản có tại
+	by {developer}	của {developer}
+	Installing…	Đang cài đặt…
+	Check for Updates	Kiểm tra cập nhật
+	Checking for updates…	Đang kiểm tra cập nhật…
+	{app} {running} is the newest version.	{app} {running} là phiên bản mới nhất.
+	The update check failed.	Kiểm tra cập nhật không thành công.
+	GitHub's request limit was reached. Try again later.	Đã chạm giới hạn yêu cầu của GitHub. Hãy thử lại sau.
+	Check Again	Kiểm tra lại
+	Check Now	Kiểm tra ngay
+	Updates have not been checked yet.	Chưa kiểm tra cập nhật.
+	Cannot auto-update this installation type. Please download manually.	Không thể tự cập nhật kiểu cài đặt này. Hãy tải về và cài thủ công.
+	Release Notes	Ghi chú phát hành
+	Update ready. Close {app} to install it.	Bản cập nhật đã sẵn sàng. Đóng {app} để cài đặt.
+	The update is installed. Close {app} to finish; it restarts by itself.	Bản cập nhật đã được cài. Đóng {app} để hoàn tất; ứng dụng sẽ tự khởi động lại.
+	{app} {running} follows the version chosen in the launcher, so it does not update itself.	{app} {running} dùng phiên bản được chọn trong trình khởi chạy nên không tự cập nhật.
+	Update checks are turned off in {app}.	Kiểm tra cập nhật đang tắt trong {app}.
+	{app} updated to {version}.	{app} đã được cập nhật lên {version}.
+	The update could not be installed: {reason}	Không cài được bản cập nhật: {reason}
+	Downloading CADVie {version}…	Đang tải CADVie {version}…
+	{done} of {total} MB	{done} / {total} MB
+	The file is checked against the release's published checksum before it is installed.	Tệp được đối chiếu mã kiểm tra (SHA-256) công bố trong bản phát hành trước khi cài.
+	CADVie {version} is downloaded and checked.	Đã tải và kiểm tra xong CADVie {version}.
+	CADVie closes, the installer updates it (Windows asks for permission), and CADVie opens again.	CADVie sẽ đóng, trình cài đặt cập nhật (Windows sẽ hỏi quyền quản trị), rồi CADVie tự mở lại.
+	CADVie closes, the installer updates it, and CADVie opens again.	CADVie sẽ đóng, trình cài đặt cập nhật, rồi CADVie tự mở lại.
+	CADVie closes, the new files replace the ones in its folder (your settings stay), and CADVie opens again.	CADVie sẽ đóng, các tệp mới thay vào thư mục hiện tại (giữ nguyên cài đặt của bạn), rồi CADVie tự mở lại.
+	If you close it later, the update installs then.	Nếu bạn đóng sau, bản cập nhật sẽ được cài lúc đó.
+	The update could not be downloaded.	Không tải được bản cập nhật.
+	Download Page	Trang tải về
+	CADVie updated to {version}.	CADVie đã được cập nhật lên {version}.
+	The update could not be installed. This copy was not changed.	Không cài được bản cập nhật. Bản đang dùng không bị thay đổi.

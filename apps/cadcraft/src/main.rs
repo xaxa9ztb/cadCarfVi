@@ -158,6 +158,8 @@ impl eframe::App for App {
         self.persist_workspace(None);
         self.cad.cancel_screenshots();
         self.cad.shutdown_autosave();
+        // A downloaded Windows update installs once the app has exited.
+        self.cad.start_pending_update();
         // The host's last step, once: on macOS Cmd+Q ends the process here, after this, so the
         // Nightly session record is finished by this hook and never by the code after `run_native`.
         if let Some(at_exit) = self.cad.services.at_exit.take() {
@@ -577,6 +579,16 @@ fn main() -> eframe::Result {
     {
         if let Err(e) = done {
             eprintln!("CADCraft update helper failed: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    // The Windows release copies' own update helper (`win_update`): installs the downloaded
+    // release once the app has exited, then starts it again.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(done) = cadcraft_ui_egui::win_update::finish_if_asked(&arguments) {
+        if let Err(e) = done {
+            eprintln!("CADVie update helper failed: {e}");
             std::process::exit(1);
         }
         return Ok(());
