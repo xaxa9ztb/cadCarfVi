@@ -151,6 +151,32 @@ mod hatch_pick_tests {
         assert!(app.session.state().unwrap().block_editor().is_none(), "the Block Editor must stay closed");
     }
 
+    /// On a layout's sheet (paper space) a double-click on text edits it, as in model
+    /// space: the viewport switch must not take the double-click first.
+    #[test]
+    fn double_clicking_text_on_a_layout_sheet_starts_textedit() {
+        let mut app = CadApp::new(Session::new(), Services::default());
+        app.session.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
+        let _ = app.session.execute("pspace", &json!({}));
+        app.session.execute("text", &json!({ "at": [0, 0], "text": "NOTE", "height": 5.0 })).unwrap();
+        double_click(&mut app, Vec2::new(5.0, 2.0));
+        assert_eq!(app.session.running.as_ref().map(|r| r.id.as_str()), Some("textedit"));
+        assert!(app.session.state().unwrap().mspace.is_none(), "the double-click must not enter a viewport");
+    }
+
+    #[test]
+    fn double_clicking_a_block_on_a_layout_sheet_opens_the_block_editor() {
+        let mut app = CadApp::new(Session::new(), Services::default());
+        app.session.execute("line", &json!({ "points": [[0, 0], [10, 10]] })).unwrap();
+        let parts: Vec<String> = app.session.doc().unwrap().model.handles().iter().map(|h| h.hex()).collect();
+        app.session.execute("block", &json!({ "name": "B", "base": [0, 0], "handles": parts })).unwrap();
+        app.session.execute("layout.set", &json!({ "name": "Layout1" })).unwrap();
+        let _ = app.session.execute("pspace", &json!({}));
+        app.session.execute("insert", &json!({ "name": "B", "at": [0, 0] })).unwrap();
+        double_click(&mut app, Vec2::new(5.0, 5.0));
+        assert_eq!(app.session.state().unwrap().block_editor(), Some("B"));
+    }
+
     #[test]
     fn double_clicking_a_hatch_opens_the_hatch_edit_dialog() {
         let mut app = CadApp::new(Session::new(), Services::default());
