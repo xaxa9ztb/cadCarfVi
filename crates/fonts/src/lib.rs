@@ -17,6 +17,7 @@
 
 pub mod bidi;
 mod complex;
+pub mod legacy_vn;
 mod linebreak;
 mod mtext;
 pub mod shx;
@@ -320,6 +321,9 @@ pub fn line_width(s: &str, height: f64, width_factor: f64) -> f64 {
 /// Width of the gap MTEXT leaves between two words. Words are measured without their trailing
 /// letter gap, so the stroke font's gap is added on both sides of the space, as TEXT lays it out.
 pub fn space_width(font: &TextFont, height: f64, width_factor: f64) -> f64 {
+    if let TextFont::Recoded(_, inner) = font {
+        return space_width(inner, height, width_factor);
+    }
     if let TextFont::Outline(face) = font
         && let Some(w) = ttf::width(face, " ", height, width_factor)
     {
@@ -340,6 +344,9 @@ pub enum TextFont {
     Stroke,
     Outline(ttf::Face),
     Shx(std::sync::Arc<shx::ShxText>),
+    /// Text typed for a legacy Vietnamese font this computer lacks ([`legacy_vn`]): recoded to
+    /// Unicode, then drawn in the inner font.
+    Recoded(legacy_vn::Encoding, Box<TextFont>),
 }
 
 impl TextFont {
@@ -354,11 +361,18 @@ impl TextFont {
     /// font ([`ttf::font_alt`], which may name both: `simplex.shx,bigfont.shx`); else FONTALT
     /// as a TrueType font; else the stroke font (which also draws the characters a missing big
     /// font would have). `vertical` is the style's vertical flag, honoured by fonts made for it.
+    /// A legacy Vietnamese font (TCVN3, VNI) that is neither installed nor found as SHX gives
+    /// [`TextFont::Recoded`]: its text is recoded to Unicode and drawn in an open font.
     pub fn resolve_style(font: &str, big_font: &str, vertical: bool) -> TextFont {
         if let Some(f) = ttf::find(font).or_else(|| ttf::find_substitute(font)) {
             return TextFont::Outline(f);
         }
         let n = font.trim();
+        if let Some(enc) = legacy_vn::encoding_for(n)
+            && shx::find(n).is_none()
+        {
+            return TextFont::Recoded(enc, Box::new(legacy_stand_in(n)));
+        }
         let builtin = n.is_empty() || n.eq_ignore_ascii_case(BUILTIN_FONT);
         let alt = ttf::font_alt();
         let (alt_main, alt_big) = alt.split_once(',').map_or((alt.as_str(), ""), |(a, b)| (a.trim(), b.trim()));
@@ -379,12 +393,34 @@ impl TextFont {
         ttf::find(alt_main).map_or(TextFont::Stroke, TextFont::Outline)
     }
     pub fn is_outline(&self) -> bool {
-        matches!(self, TextFont::Outline(_))
+        match self {
+            TextFont::Recoded(_, inner) => inner.is_outline(),
+            f => matches!(f, TextFont::Outline(_)),
+        }
     }
     /// Whether the text is drawn with SHX fonts.
     pub fn is_shx(&self) -> bool {
-        matches!(self, TextFont::Shx(_))
+        match self {
+            TextFont::Recoded(_, inner) => inner.is_shx(),
+            f => matches!(f, TextFont::Shx(_)),
+        }
     }
+}
+
+/// The open font that draws text recoded from the missing legacy Vietnamese font `name`: a
+/// serif or monospaced stand-in for the Times and Courier families, else a sans serif one (the
+/// look of drafting text), all with every Vietnamese letter; the stroke font (whose fallback
+/// draws the letters it lacks) when none is installed.
+fn legacy_stand_in(name: &str) -> TextFont {
+    let n = name.to_ascii_lowercase();
+    let family = if n.contains("time") || (n.contains("roman") && !n.ends_with(".shx")) {
+        "times"
+    } else if n.contains("cour") {
+        "courier"
+    } else {
+        "arial"
+    };
+    ttf::substitutes(family).iter().find_map(|s| ttf::find(s)).map_or(TextFont::Stroke, TextFont::Outline)
 }
 
 /// Shaped text in local or world coordinates: open strokes (stroke-font glyphs, underlines,
@@ -508,6 +544,9 @@ pub fn shape_line(font: &TextFont, s: &str, height: f64, width_factor: f64, obli
 /// [`shape_line`] in the direction `base_rtl` (`None`: that of the line's first strong
 /// character).
 pub fn shape_line_dir(font: &TextFont, s: &str, height: f64, width_factor: f64, oblique: f64, base_rtl: Option<bool>) -> Shaped {
+    if let TextFont::Recoded(enc, inner) = font {
+        return shape_line_dir(inner, &legacy_vn::decode(s, *enc), height, width_factor, oblique, base_rtl);
+    }
     if let TextFont::Outline(face) = font
         && let Some(sh) = ttf::shape_dir(face, s, height, width_factor, oblique, base_rtl)
     {
@@ -525,6 +564,9 @@ const TEXT_BASE_RTL: Option<bool> = Some(false);
 
 /// Width of one line in `font`.
 pub fn text_width(font: &TextFont, s: &str, height: f64, width_factor: f64) -> f64 {
+    if let TextFont::Recoded(enc, inner) = font {
+        return text_width(inner, &legacy_vn::decode(s, *enc), height, width_factor);
+    }
     if let TextFont::Outline(face) = font
         && let Some(w) = ttf::width(face, s, height, width_factor)
     {
@@ -614,6 +656,7 @@ fn bottom_depth(font: &TextFont, height: f64) -> f64 {
         TextFont::Outline(face) => ttf::descent_ratio(face).map_or(height / 3.0, |r| r * height),
         // AutoCAD places it a third of the height down with SHX fonts.
         TextFont::Stroke | TextFont::Shx(_) => height / 3.0,
+        TextFont::Recoded(_, inner) => bottom_depth(inner, height),
     }
 }
 
