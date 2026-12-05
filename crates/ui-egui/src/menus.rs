@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 
 use crate::{CadApp, Pick};
 
+/// Help ▸ User Guide: the Vietnamese user guide, kept in this fork's `docs/wiki` and read on GitHub.
+pub const USER_GUIDE_URL: &str = "https://github.com/xaxa9ztb/cadCarfVi/blob/main/docs/wiki/README.md";
+
 /// The top-level menus, in order.
 pub const MENUS: &[&str] = &["File", "Edit", "View", "Insert", "Format", "Tools", "Draw", "Dimension", "Modify", "Window", "Help"];
 
@@ -147,6 +150,7 @@ pub const UI_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("ui.download.zip", "Portable (.zip)", &["Help", "Download for Windows", "Portable (.zip)"], None),
     #[cfg(target_arch = "wasm32")]
     ("ui.download.releases", "All releases…", &["Help", "Download for Windows", "All releases…"], None),
+    ("ui.guide", "User Guide", &["Help", "User Guide"], None),
     ("ui.bugreport", "Report a Problem…", &["Help", "Report a Problem…"], None),
     ("ui.dialog.about", "About CADVie", &["Help", "About CADVie"], None),
     ("ui.dialog.commands", "Command Reference", &["Help", "CADVie Help"], Some("F1")),
@@ -652,6 +656,10 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
         "ui.updates.check" => {
             crate::updates_ui::check_now(app);
             Ok(Value::Null)
+        }
+        "ui.guide" => {
+            app.ui.open_url = Some(USER_GUIDE_URL.to_string());
+            Ok(json!({ "url": USER_GUIDE_URL }))
         }
         "ui.bugreport" => crate::bugreport::command(app, params),
         "ui.dialog.close" => {
@@ -1518,5 +1526,18 @@ mod clipboard_order_tests {
         );
         assert!(!app.session.clipboard.is_empty());
         assert_eq!(app.session.running.as_ref().map(|r| r.id.as_str()), Some("pastetable"));
+    }
+}
+
+#[cfg(test)]
+mod user_guide_tests {
+    /// Help ▸ User Guide opens the guide's page on `main`: moving or renaming the guide in this
+    /// repository would leave the menu item a dead link, so the page must stay where the URL says.
+    #[test]
+    fn the_user_guide_url_names_a_page_in_this_repository() {
+        let path = super::USER_GUIDE_URL.split("/blob/main/").nth(1).unwrap_or_default();
+        assert_eq!(path, "docs/wiki/README.md");
+        let page = include_str!("../../../docs/wiki/README.md");
+        assert!(page.starts_with("# "), "the guide's index page is a Markdown page");
     }
 }

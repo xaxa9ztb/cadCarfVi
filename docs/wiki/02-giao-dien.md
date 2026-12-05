@@ -27,6 +27,7 @@ Menu xếp giống AutoCAD nên ai quen AutoCAD sẽ tìm thấy lệnh ở ch�
 
 | Muốn | Vào |
 |---|---|
+| Mở hướng dẫn này | **Trợ giúp ▸ Hướng dẫn sử dụng** |
 | Mở bản vẽ ví dụ để thử | **Trợ giúp ▸ Mở bản vẽ ví dụ** |
 | Tra cứu danh sách lệnh | **Trợ giúp ▸ Trợ giúp CADVie** (F1) |
 | Đổi giao diện sáng/tối | **Xem ▸ Chủ đề giao diện** |
