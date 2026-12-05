@@ -589,7 +589,7 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
             app.ui.start_tab = false;
             Ok(Value::Null)
         }
-        "export" | "exp" | "import" | "imp" | "pdfimport" | "pdfi" | "publish" | "preview" | "pre"
+        "export" | "exp" | "import" | "imp" | "pdfimport" | "pdfi" | "pdfattach" | "publish" | "preview" | "pre"
             if params.is_null() && app.session.state().is_ok() =>
         {
             return Some(crate::exchange::route(app, id));
@@ -689,6 +689,13 @@ fn run_ui_command_inner(app: &mut CadApp, id: &str, params: &Value) -> Option<Re
         }
         "dsettings" | "ds" | "se" if params.is_null() => {
             app.ui.dialog = Some("dsettings".into());
+            Ok(Value::Null)
+        }
+        // Typed or from a menu, OSNAP (OS, DDOSNAP) opens Drafting Settings at its object snaps,
+        // as in AutoCAD; F3, the status bar and JSON calls pass parameters and toggle the snaps.
+        "osnap" | "os" | "ddosnap" if params.is_null() => {
+            app.ui.dialog = Some("dsettings".into());
+            app.ui.dsettings_section = Some(crate::dialogs::OBJECT_SNAP.into());
             Ok(Value::Null)
         }
         // Typed or from a menu (no parameters): the Hatch and Gradient dialog (HPDLGMODE 1) and the
