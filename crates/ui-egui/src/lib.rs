@@ -17,6 +17,9 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     // This Vietnamese build updates from its own releases, never from the upstream ones
     // (which would replace it with the English build without the Vietnamese changes).
     repo: "xaxa9ztb/cadCarfVi",
+    // Release files are named CADVie-<version>-… from 0.21.4 on; the executables and the stem
+    // installed copies know keep the cadcraft name, so CADVie is an extra stem to recognise.
+    former_ids: &["CADVie"],
     ..craft_update::suite::CADCRAFT
 };
 
