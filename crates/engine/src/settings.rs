@@ -151,6 +151,9 @@ pub struct Settings {
     /// ATTDIA: INSERT typed or from a menu asks for attribute values in the Edit Attributes
     /// dialog; on by default, as in AutoCAD (Initial value 1).
     pub attdia: bool,
+    /// LAYOUTCREATEVIEWPORT: 1 gives a layout that holds nothing a viewport the first time it is
+    /// shown or plotted (default: 1).
+    pub layoutcreateviewport: bool,
     /// TEXTEVAL: 1 lets a routine's input be read as LISP where it would be text (default: 0).
     /// Kept for routines that switch it around their prompts; no prompt reads it yet.
     pub texteval: bool,
@@ -226,6 +229,7 @@ impl Default for Settings {
             auditctl: false,
             attreq: true,
             attdia: true,
+            layoutcreateviewport: true,
             texteval: false,
         }
     }

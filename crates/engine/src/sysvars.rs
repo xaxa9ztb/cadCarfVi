@@ -354,12 +354,10 @@ const READ_ONLY: &[&str] = &[
     "DWGPREFIX",
     "DWGTITLED",
     "CMDACTIVE",
-    "TILEMODE",
     "PLATFORM",
     "DBMOD",
     "HANDSEED",
     "BLOCKEDITOR",
-    "CTAB",
     "LASTPOINT",
     "AREA",
     "PERIMETER",
@@ -412,6 +410,23 @@ pub fn set(s: &mut Session, name: &str, v: &Value) -> Result<()> {
     let bad = || EngineError::BadParams { cmd: "setvar".into(), msg: format!("invalid value for {n}") };
     if NUMBER_ONLY.contains(&n.as_str()) && !v.is_number() {
         return Err(bad());
+    }
+    // TILEMODE and CTAB pick the tab shown, as in AutoCAD: TILEMODE 1 is the Model tab, 0 the
+    // layout that was current last; CTAB names the tab.
+    if let Some(tab) = match n.as_str() {
+        "TILEMODE" => match as_i(v) {
+            Some(1) => Some("Model".to_string()),
+            Some(0) => Some(crate::cmd::layout_for_tilemode(s)?),
+            _ => return Err(bad()),
+        },
+        "CTAB" => Some(v.as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or_else(bad)?.to_string()),
+        _ => None,
+    } {
+        if s.state().is_ok_and(|d| d.block_edit.is_some()) {
+            return Err(EngineError::BadParams { cmd: "setvar".into(), msg: format!("{n} can't be changed in the Block Editor") });
+        }
+        crate::cmd::run_layout_set(s, &serde_json::json!({ "name": tab }))?;
+        return Ok(());
     }
     let st = &mut s.settings;
     match n.as_str() {

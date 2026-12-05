@@ -111,6 +111,9 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .noundo(),
         CommandSpec::new("layout.set", "Switch Layout", run_layout_set).params("{name: \"Model\" | layout name}").noundo(),
+        CommandSpec::new("model", "Model", |s, _| run_layout_set(s, &json!({ "name": "Model" })))
+            .params("{} (shows the Model tab, as TILEMODE 1 does)")
+            .noundo(),
     ];
     v.extend(named_views::specs());
     v.extend(vports::specs());
@@ -326,7 +329,17 @@ fn visible_extents(doc: &Drawing, space: &Space) -> Bounds2 {
     b
 }
 
-fn run_layout_set(s: &mut Session, p: &Value) -> Result<Value> {
+/// TILEMODE 0: the layout to show, the one that was current last when it still exists, else the
+/// first tab.
+pub(crate) fn layout_for_tilemode(s: &Session) -> Result<String> {
+    let st = s.state()?;
+    if let Some(n) = st.last_layout.as_deref().and_then(|n| st.doc.layout(n)) {
+        return Ok(n.name.clone());
+    }
+    st.doc.layouts.iter().min_by_key(|l| l.tab_order).map(|l| l.name.clone()).ok_or_else(|| bad("setvar", "the drawing has no layout"))
+}
+
+pub(crate) fn run_layout_set(s: &mut Session, p: &Value) -> Result<Value> {
     let name = str_param(p, "name").unwrap_or("Model");
     let space = if name.eq_ignore_ascii_case("model") {
         Space::Model
@@ -334,9 +347,15 @@ fn run_layout_set(s: &mut Session, p: &Value) -> Result<Value> {
         let l = s.doc()?.layout(name).ok_or_else(|| bad("layout.set", format!("no layout `{name}`")))?;
         Space::Paper(l.name.clone())
     };
+    if let Space::Paper(n) = &space {
+        super::layout::init_layout(s, n)?;
+    }
     s.pending_window = None;
     let (vw, vh) = s.viewport_px;
     let st = s.state_mut()?;
+    if let Space::Paper(n) = &st.space {
+        st.last_layout = Some(n.clone());
+    }
     st.space = space.clone();
     st.mspace = None;
     st.selection.clear();
