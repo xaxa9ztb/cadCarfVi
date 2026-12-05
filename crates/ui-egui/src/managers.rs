@@ -565,6 +565,8 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
         .or_else(|| layouts.first().map(|l| l.1.clone()))
         .unwrap_or_default();
     let mut action = None;
+    // The layout whose plot window is to be picked ("Window <").
+    let mut pick: Option<String> = None;
     let choices = PageChoices::new(ctx, d);
     egui::Window::new("Page Setup Manager").open(open).default_size(vec2(560.0, 300.0)).resizable(true).show(ctx, |ui| {
         if layouts.is_empty() {
@@ -583,12 +585,21 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
             });
             let Some((_, name, page)) = layouts.iter().find(|l| l.1 == sel) else { return };
             right.label(RichText::new(format!("Page setup of {name}")).strong());
-            // Layout plotting always prints the whole sheet, so only that area is offered.
             let paper_mm = cadcraft_render::paper::page_unit_mm(d, page) == 1.0;
-            let rows = PageRows { areas: &["layout"], scale: true, center: true, paper_mm: Some(paper_mm) };
+            let rows = PageRows { areas: LAYOUT_AREAS, scale: true, center: true, paper_mm: Some(paper_mm) };
             egui::Grid::new("pagesetup_grid").num_columns(2).spacing(vec2(10.0, 6.0)).show(right, |ui| {
-                if let Some((k, v)) = page_rows(ui, egui::Id::unique(("pagesetup", name)), page, &rows, &choices, None) {
-                    action = Some(("pagesetup", json!({ "layout": name, k: v })));
+                match page_rows(ui, egui::Id::unique(("pagesetup", name)), page, &rows, &choices, None) {
+                    // A window is picked on the layout first; the page setup takes it then.
+                    Some(("plotArea", v)) if v == "window" => pick = Some(name.clone()),
+                    Some((k, v)) => action = Some(("pagesetup", json!({ "layout": name, k: v }))),
+                    None => {}
+                }
+                if page.plot_area == "window" {
+                    ui.label("");
+                    if ui.button("Window <").on_hover_text(crate::tl!("Pick the window's corners on the layout")).clicked() {
+                        pick = Some(name.clone());
+                    }
+                    ui.end_row();
                 }
             });
             let (w, h) = if page.landscape { (page.height_mm, page.width_mm) } else { (page.width_mm, page.height_mm) };
@@ -596,8 +607,23 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
         });
     });
     set_temp(ctx, "pagesetup_sel", sel);
+    if let Some(name) = pick {
+        // The dialog comes back once the window is picked (`plot_window_resume`).
+        set_temp(ctx, PICKING_SETUP_WINDOW, Some(name.clone()));
+        *open = false;
+        if app.session.layout_space().layout() != Some(name.as_str()) {
+            let _ = app.run("layout.set", json!({ "name": name }));
+        }
+        // The corners are paper-space points, also when a viewport was being edited.
+        let _ = app.run("pspace", Value::Null);
+        app.start("plotwindow");
+        return None;
+    }
     action
 }
+
+/// Plot areas a layout's page setup offers.
+const LAYOUT_AREAS: &[&str] = &["layout", "extents", "display", "window"];
 
 /// Which page-setup rows a dialog shows.
 struct PageRows {
@@ -754,7 +780,9 @@ fn page_rows(
                 }
             }
         });
-    });
+    })
+    .response
+    .on_disabled_hover_text(crate::tl!("A layout's plot area is set in the Page Setup Manager"));
     ui.end_row();
     ui.label("");
     let mut fit = page.scale_to_fit;
@@ -881,13 +909,28 @@ static PLOT_GEN: AtomicU32 = AtomicU32::new(0);
 
 /// Set while PLOTWINDOW picks the Plot dialog's window ("Window <").
 const PICKING_WINDOW: &str = "plot_picking_window";
+/// The layout whose page setup window PLOTWINDOW is picking (the Page Setup Manager's "Window <").
+const PICKING_SETUP_WINDOW: &str = "pagesetup_picking_window";
 /// Set by Print... in a preview opened from the Plot dialog: plot as soon as the dialog is back.
 pub(crate) const PLOT_NOW: &str = "plot_now";
 
 /// Every frame: once PLOTWINDOW (started by the Plot dialog's "Window <") ends, bring the dialog
 /// back with its settings, plotting the picked window (unchanged if the pick was cancelled).
 pub fn plot_window_resume(app: &mut CadApp, ctx: &egui::Context) {
-    if temp::<bool>(ctx, PICKING_WINDOW) != Some(true) || app.session.running.is_some() {
+    if app.session.running.is_some() {
+        return;
+    }
+    // The Page Setup Manager's "Window <": store the picked window on the layout.
+    if let Some(Some(layout)) = temp::<Option<String>>(ctx, PICKING_SETUP_WINDOW) {
+        set_temp::<Option<String>>(ctx, PICKING_SETUP_WINDOW, None);
+        if let Some(w) = app.session.plot_window.take() {
+            let _ = app.run("pagesetup", json!({ "layout": layout, "plotArea": "window", "window": [[w.min.x, w.min.y], [w.max.x, w.max.y]] }));
+        }
+        set_temp(ctx, "pagesetup_sel", layout);
+        app.ui.dialog = Some("pagesetup".into());
+        return;
+    }
+    if temp::<bool>(ctx, PICKING_WINDOW) != Some(true) {
         return;
     }
     set_temp(ctx, PICKING_WINDOW, false);
@@ -925,9 +968,8 @@ struct PlotState {
 /// extents on A4 in metric drawings, ANSI A otherwise).
 fn plot_page(d: &cadcraft_doc::Drawing, target: &str) -> cadcraft_doc::PageSetup {
     if let Some(l) = d.layouts.iter().find(|l| l.name == target) {
-        let mut page = l.page.clone();
-        page.plot_area = "layout".into();
-        return page;
+        // A layout plots the area its page setup stores (set in the Page Setup Manager).
+        return l.page.clone();
     }
     // Model remembers only its plot style table.
     let plot_style_table = d.model_page.as_ref().map(|m| m.plot_style_table.clone()).unwrap_or_default();
@@ -983,6 +1025,11 @@ fn plot_params(st: &PlotState, preview_dpi: Option<f64>) -> Value {
         // Model always says its table, "None" too: the plot otherwise uses the one Model remembers.
         if style_label(page) != "None" || st.target == "Model" {
             o.insert("plotStyleTable".into(), json!(style_label(page)));
+        }
+        // A layout's stored area at its stored scale: the plotter takes the area from the page
+        // setup, and without a scale `fit: false` would plot the plain sheet.
+        if st.target != "Model" && page.plot_area != "layout" && !page.scale_to_fit {
+            o.insert("scale".into(), json!(page.scale));
         }
         if st.target == "Model" {
             o.insert("plotArea".into(), json!(page.plot_area));
