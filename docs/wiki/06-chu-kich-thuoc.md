@@ -15,15 +15,13 @@
 
 ### Ô sửa chữ tại chỗ
 
-Khi gõ hoặc sửa chữ (nhấp đúp vào chữ), CADVie mở ô sửa **ngay trên bản vẽ**, giống AutoCAD:
+Khi gõ hoặc sửa chữ (nhấp đúp vào chữ), CADVie mở ô sửa ngay tại vị trí chữ trên bản vẽ:
 
-- Chữ hiện đúng chiều cao thật, đúng vị trí điểm chèn, to nhỏ theo mức thu phóng, cùng màu nền và
-  màu chữ như bản vẽ. Không phải đoán chữ sẽ to cỡ nào.
-- Với MTEXT, **thước** chỉnh lề và tab nằm ngay trên khung chữ. Khung không đặt chiều rộng thì tự
-  giãn theo chữ gõ vào.
-- Các công cụ định dạng (phông, cỡ chữ, đậm, nghiêng, gạch chân, màu, căn lề, danh sách, ký hiệu)
-  cùng nút **OK** / **Hủy** nằm trên dải **Trình soạn thảo chữ** ở mép trên vùng vẽ.
-- Ctrl+Enter, hoặc bấm chuột ra ngoài khung chữ, để giữ chữ và đóng ô sửa. Esc để bỏ.
+- Với MTEXT, ô sửa có thanh định dạng (phông, cỡ chữ, đậm, nghiêng, gạch chân, gạch trên, màu,
+  căn lề, danh sách, tab, ký hiệu °, ±, ⌀) và **thước** để chỉnh lề và tab. Chữ trong ô luôn hiện
+  ở cỡ dễ đọc; cỡ thật trên bản vẽ theo chiều cao đã đặt.
+- Ctrl+Enter hoặc nút **OK** để giữ chữ, Esc hoặc **Hủy** để bỏ.
+- Với chữ một dòng (TEXT) và chữ kích thước, Enter hoặc bấm ra ngoài ô để giữ chữ, Esc để bỏ.
 
 ### Gõ tiếng Việt
 
