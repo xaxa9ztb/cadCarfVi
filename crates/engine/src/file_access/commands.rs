@@ -45,6 +45,7 @@ pub const FILES: &[&str] = &[
     "pagesetup",
     "pdfbook",
     "pdfimport",
+    "pdfattach",
     "plot",
     "plotstyle",
     "plottermanager",
