@@ -457,13 +457,18 @@ impl PlotM {
         self.a.offset.unwrap_or(if self.center_only(s) { Offset::Center } else { Offset::At(0.0, 0.0) })
     }
 
-    /// The area a plot of the layout covers, as its keyword: the plot window its page setup
-    /// stores when that is a real one and the device places it, else its sheet. Another stored
-    /// area (extents, display, limits) changes nothing in a plot.
+    /// The area a plot of the layout covers, as its keyword: its extents or the plot window
+    /// (a picked window or a stored display view) its page setup stores when that is a real one
+    /// and the device places it, else its sheet. Another stored area (limits, or a display or
+    /// window with no stored box) changes nothing in a plot.
     fn plotted_area(&self, s: &Session) -> &'static str {
-        let window = self.page(s).is_some_and(|p| cadcraft_render::paper::saved_plot(&p).window.is_some());
+        let (Some(page), Some(tab), Ok(d)) = (self.page(s), self.tab(s), s.doc()) else { return "Layout" };
+        let window = cadcraft_render::paper::saved_layout_plot(d, &tab, &page).window.is_some();
         // An SVG plot of a layout shows its whole sheet.
-        if window && self.device(s).is_none_or(|d| d.output != PlotOutput::Svg) { "Window" } else { "Layout" }
+        if !window || self.device(s).is_some_and(|d| d.output == PlotOutput::Svg) {
+            return "Layout";
+        }
+        ["Extents", "Display"].into_iter().find(|k| k.eq_ignore_ascii_case(&page.plot_area)).unwrap_or("Window")
     }
 
     /// Whether lineweights are plotted: answered, else the page setup's, else yes.
@@ -614,8 +619,22 @@ impl PlotM {
         if self.a.millimeters.is_some() || page.as_ref().is_some_and(|p| self.implicit_millimeters(s, p) != mm) {
             o.insert("paperUnits".into(), json!(if mm { "mm" } else { "inches" }));
         }
-        if self.a.area == Some(Area::Layout) {
-            o.insert("plotArea".into(), json!("layout"));
+        // Model's areas are chosen per plot; a layout stores its own.
+        match self.a.area.filter(|_| self.on_layout(s)) {
+            Some(Area::Layout) => {
+                o.insert("plotArea".into(), json!("layout"));
+            }
+            Some(Area::Extents) => {
+                o.insert("plotArea".into(), json!("extents"));
+            }
+            Some(Area::Display) => {
+                o.insert("plotArea".into(), json!("display"));
+            }
+            Some(Area::Window(a, b)) if self.form == Form::PageSetup => {
+                o.insert("plotArea".into(), json!("window"));
+                o.insert("window".into(), json!([[a.x, a.y], [b.x, b.y]]));
+            }
+            _ => {}
         }
         match self.scale(s) {
             Scale::Fit => {
@@ -896,8 +915,13 @@ impl Interactive for PlotM {
                 if let Some(k) = keyword(&i)? {
                     let plotted = self.plotted_area(s);
                     if k != plotted {
-                        let what = if plotted == "Window" { "stored plot window" } else { "sheet" };
-                        return Err(refuse(format!("This layout plots its {what}: no other plot area is available for a layout yet.")));
+                        let what = match plotted {
+                            "Window" => "stored plot window",
+                            "Extents" => "extents",
+                            "Display" => "stored display view",
+                            _ => "sheet",
+                        };
+                        return Err(refuse(format!("This layout plots its {what}: change it in the page setup.")));
                     }
                     if k == "Layout" {
                         self.a.area = Some(Area::Layout);
@@ -905,15 +929,20 @@ impl Interactive for PlotM {
                 }
             }
             Ask::Area if self.on_layout(s) => {
-                // A page setup keeps the area it stores (the sheet, unless a file said otherwise)
-                // and can be set back to the sheet.
-                if let Some(k) = keyword(&i)? {
-                    let stored = self.stored_area(s);
-                    if k == "Layout" {
-                        self.a.area = Some(Area::Layout);
-                    } else if !k.eq_ignore_ascii_case(&stored) {
-                        return Err(refuse(format!("This layout plots its {stored} area: no other plot area is available for a layout yet.")));
+                // A page setup keeps the area it stores (the sheet, unless a file said otherwise),
+                // or takes the sheet, the extents, the current view or a window.
+                match keyword(&i)? {
+                    Some("Layout") => self.a.area = Some(Area::Layout),
+                    Some("Extents") => self.a.area = Some(Area::Extents),
+                    Some("Display") => self.a.area = Some(Area::Display),
+                    Some("Window") => {
+                        self.ask = Ask::WindowFirst;
+                        return Ok(Step::Continue);
                     }
+                    Some(k) if !k.eq_ignore_ascii_case(&self.stored_area(s)) => {
+                        return Err(refuse("A layout's page setup plots its Layout, Extents, Display or a Window."));
+                    }
+                    _ => {}
                 }
             }
             Ask::Area => match keyword(&i)? {

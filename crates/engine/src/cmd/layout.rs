@@ -85,7 +85,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("pagesetup", "Page Setup Manager...", run_pagesetup)
             .menu(&["File", "Page Setup Manager..."])
             .params(
-                "{layout?: current, device?: plotter name (PLOTTERMANAGER) | \"None\", paper?: the device's paper | \"A4\"|\"A3\"|\"Letter\"|\"ANSI B\"|\"B4 (JIS)\"|\"Japanese Postcard\"|…, width?, height? (mm), landscape?, paperUnits?: \"mm\"|\"inches\" (one paper-space unit on the layout), margins?: [l,b,r,t] mm, lineweights?, plotArea?, scale?, scaleToFit?, center?, plotStyleTable?: \"monochrome.ctb\"|\"grayscale.ctb\"|\"default.ctb\"|\"None\"|…, displayPlotStyles?: bool, plotTransparency?: bool}; layout \"Model\" keeps only plotStyleTable",
+                "{layout?: current, device?: plotter name (PLOTTERMANAGER) | \"None\", paper?: the device's paper | \"A4\"|\"A3\"|\"Letter\"|\"ANSI B\"|\"B4 (JIS)\"|\"Japanese Postcard\"|…, width?, height? (mm), landscape?, paperUnits?: \"mm\"|\"inches\" (one paper-space unit on the layout), margins?: [l,b,r,t] mm, lineweights?, plotArea?: layout|extents|display (the layout's view now)|window, window?: [[x1,y1],[x2,y2]] paper units (with plotArea window), scale?, scaleToFit?, center?, plotStyleTable?: \"monochrome.ctb\"|\"grayscale.ctb\"|\"default.ctb\"|\"None\"|…, displayPlotStyles?: bool, plotTransparency?: bool}; layout \"Model\" keeps only plotStyleTable",
             ),
         // PLOT and EXPORTPDF are undoable for what a plot keeps in the drawing (a folder table's
         // copy, Model's table); a plot that changes nothing leaves no undo step.
@@ -813,6 +813,7 @@ fn run_pagesetup(s: &mut Session, p: &Value) -> Result<Value> {
         "margins",
         "lineweights",
         "plotArea",
+        "window",
         "scale",
         "scaleToFit",
         "center",
@@ -942,11 +943,34 @@ fn run_pagesetup(s: &mut Session, p: &Value) -> Result<Value> {
         if !["layout", "extents", "display", "window", "limits"].contains(&v.as_str()) {
             return Err(bad(cmd, "`plotArea` must be layout, extents, display, window or limits"));
         }
-        // Layout plotting always prints the whole sheet; the other areas are only stored for DXF round trips.
-        if v != "layout" && v != page.plot_area {
-            return Err(bad(cmd, format!("plot area `{v}` is not available yet; layouts plot the whole sheet (`layout`)")));
+        match v.as_str() {
+            // Limits are a model-space area; a layout keeps one only as a file stored it.
+            "limits" if v != page.plot_area => return Err(bad(cmd, "a layout plots its `layout`, `extents`, `display` or a `window`")),
+            // The window given, else the one the page already stores.
+            "window" => match window_corners(cmd, p)? {
+                Some(w) => page.plot_window = [w.min.x, w.min.y, w.max.x, w.max.y],
+                None => {
+                    let [x1, y1, x2, y2] = page.plot_window;
+                    let w = Bounds2::new(Vec2::new(x1, y1), Vec2::new(x2, y2));
+                    if !(w.min.is_finite() && w.max.is_finite() && w.width() > 1e-9 && w.height() > 1e-9) {
+                        return Err(bad(cmd, "`plotArea` window needs `window`: [[x1, y1], [x2, y2]] in paper units"));
+                    }
+                }
+            },
+            // The layout's view as it is shown now (its extents if it has not been shown yet).
+            "display" => {
+                let w = view_box(s, &Space::Paper(name.clone()))?.or_else(|| {
+                    let b = s.doc().ok()?.extents(&Space::Paper(name.clone()));
+                    (b.min.is_finite() && b.max.is_finite() && b.width() > 1e-9 && b.height() > 1e-9).then_some(b)
+                });
+                let w = w.ok_or_else(|| bad(cmd, "the layout has nothing to show: there is no display to plot"))?;
+                page.plot_window = [w.min.x, w.min.y, w.max.x, w.max.y];
+            }
+            _ => {}
         }
         page.plot_area = v;
+    } else if p.get("window").is_some() {
+        return Err(bad(cmd, "`window` goes with `plotArea: \"window\"`"));
     }
     if let Some(v) = str_param(p, "plotStyleTable") {
         page.plot_style_table = v.chars().take(260).collect();
@@ -1143,14 +1167,7 @@ fn plot_window(s: &Session, p: &Value, cmd: &str, space: &Space) -> Result<Optio
     let w = match (space, area.as_deref()) {
         (_, None) | (Space::Model, Some("extents")) | (Space::Paper(_), Some("layout")) => return Ok(None),
         (Space::Paper(_), Some(_)) => return Err(bad(cmd, "a layout plots its whole sheet: `plotArea` must be layout")),
-        (Space::Model, Some("display")) => {
-            let st = s.state()?;
-            let v = st.views.iter().find(|(sp, _)| *sp == Space::Model).map(|(_, v)| *v).unwrap_or_default();
-            let (px, py) = s.viewport_px;
-            let aspect = if px.is_finite() && py.is_finite() && px > 0.0 && py > 0.0 { px / py } else { 1.0 };
-            let half = Vec2::new(v.height * aspect / 2.0, v.height / 2.0);
-            Bounds2::new(v.center - half, v.center + half)
-        }
+        (Space::Model, Some("display")) => view_box(s, &Space::Model)?.unwrap_or_else(|| view_rect(s, Default::default())),
         (Space::Model, Some("limits")) => {
             let d = s.doc()?;
             let lo = d.header.point("LIMMIN").map(|p| p.xy()).unwrap_or(Vec2::ZERO);
@@ -1158,18 +1175,38 @@ fn plot_window(s: &Session, p: &Value, cmd: &str, space: &Space) -> Result<Optio
             Bounds2::new(lo, hi)
         }
         (Space::Model, Some("window")) => {
-            let corners = p.get("window").and_then(Value::as_array);
-            let a = corners.and_then(|c| c.first()).and_then(point_value);
-            let b = corners.and_then(|c| c.get(1)).and_then(point_value);
-            let (Some(a), Some(b)) = (a, b) else {
-                return Err(bad(cmd, "`plotArea` window needs `window`: [[x1, y1], [x2, y2]]"));
-            };
-            Bounds2::new(a, b)
+            window_corners(cmd, p)?.ok_or_else(|| bad(cmd, "`plotArea` window needs `window`: [[x1, y1], [x2, y2]]"))?
         }
         (Space::Model, Some(_)) => return Err(bad(cmd, "`plotArea` must be extents, display, limits or window (layouts: layout)")),
     };
     let ok = w.min.is_finite() && w.max.is_finite() && w.width() > 1e-9 && w.height() > 1e-9;
     if ok { Ok(Some(w)) } else { Err(bad(cmd, "the plot area is empty")) }
+}
+
+/// The `window` corners of a call, `[[x1, y1], [x2, y2]]`, when it has them.
+fn window_corners(cmd: &str, p: &Value) -> Result<Option<Bounds2>> {
+    let Some(raw) = p.get("window").filter(|w| !w.is_null()) else { return Ok(None) };
+    let corners = raw.as_array();
+    let a = corners.and_then(|c| c.first()).and_then(point_value);
+    let b = corners.and_then(|c| c.get(1)).and_then(point_value);
+    match (a, b) {
+        (Some(a), Some(b)) => Ok(Some(Bounds2::new(a, b))),
+        _ => Err(bad(cmd, "`window` needs two corners: [[x1, y1], [x2, y2]]")),
+    }
+}
+
+/// The rectangle the view `v` shows in the drawing window.
+fn view_rect(s: &Session, v: crate::View) -> Bounds2 {
+    let (px, py) = s.viewport_px;
+    let aspect = if px.is_finite() && py.is_finite() && px > 0.0 && py > 0.0 { px / py } else { 1.0 };
+    let half = Vec2::new(v.height * aspect / 2.0, v.height / 2.0);
+    Bounds2::new(v.center - half, v.center + half)
+}
+
+/// The rectangle `space` shows, once it has been shown.
+fn view_box(s: &Session, space: &Space) -> Result<Option<Bounds2>> {
+    let st = s.state()?;
+    Ok(st.views.iter().find(|(sp, _)| sp == space).map(|(_, v)| view_rect(s, *v)))
 }
 
 #[cfg(test)]

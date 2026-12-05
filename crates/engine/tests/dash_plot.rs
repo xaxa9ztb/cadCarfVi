@@ -545,8 +545,9 @@ fn store_plot_area(s: &mut Session, layout: &str, area: &str, window: [f64; 4]) 
 }
 
 /// -PLOT on a layout shows and takes the area the plot really covers: the sheet, also when the
-/// page setup read from a file stores another area that no plot of a layout honours, or the
-/// stored plot window when there is a real one. -PAGESETUP still shows and keeps what is stored.
+/// page setup read from a file stores an area with no box that no plot of a layout honours, its
+/// extents, or the stored plot window when there is a real one. -PAGESETUP still shows and keeps
+/// what is stored.
 #[test]
 fn a_layout_is_offered_the_plot_area_it_really_plots() {
     let mut s = session();
@@ -556,7 +557,7 @@ fn a_layout_is_offered_the_plot_area_it_really_plots() {
     s.execute("plot", &json!({ "layout": "Layout1", "fit": false, "scale": 1, "path": sheet })).unwrap();
 
     // A stored area that changes nothing in a plot (and a window with no size) is the sheet.
-    for (area, window) in [("extents", [0.0; 4]), ("display", [0.0; 4]), ("limits", [0.0; 4]), ("window", [0.0; 4])] {
+    for (area, window) in [("display", [0.0; 4]), ("limits", [0.0; 4]), ("window", [0.0; 4])] {
         store_plot_area(&mut s, "Layout1", area, window);
         s.script("-PLOT Y\nLayout1\n\n\nM P N\n").unwrap();
         let question = asked(&s);
@@ -573,6 +574,19 @@ fn a_layout_is_offered_the_plot_area_it_really_plots() {
         assert!(std::fs::read(&pdf).unwrap() == std::fs::read(&sheet).unwrap(), "stored {area}: the sheet is what is plotted");
         assert_eq!(page(&mut s, "Layout1")["plotArea"], area, "saving answered No: the stored area stays");
     }
+
+    // Stored extents are what the plot covers once the layout has something drawn: shown, and
+    // the sheet is refused.
+    let line = cadcraft_doc::Line { a: cadcraft_geom::Vec3::new(10.0, 10.0, 0.0), b: cadcraft_geom::Vec3::new(60.0, 40.0, 0.0) };
+    let space = cadcraft_doc::Space::Paper("Layout1".into());
+    s.doc_mut().unwrap().add(&space, cadcraft_doc::Common::default(), cadcraft_doc::EntityKind::Line(line)).unwrap();
+    store_plot_area(&mut s, "Layout1", "extents", [0.0; 4]);
+    s.script("-PLOT Y\nLayout1\n\n\nM P N\n").unwrap();
+    let question = asked(&s);
+    assert!(question.contains("<Extents>"), "{question}");
+    s.cmdline("L").unwrap();
+    assert_eq!(asked(&s), question, "the extents are plotted, not the sheet");
+    s.input(Input::Cancel).unwrap();
 
     // A real stored window is what the plot covers: it is shown, and the sheet is refused.
     store_plot_area(&mut s, "Layout1", "window", [0.0, 0.0, 100.0, 50.0]);

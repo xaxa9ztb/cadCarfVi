@@ -2339,3 +2339,5 @@ menu	Modify	Hiệu chỉnh
 	Keep the copies and ask again next time	Giữ các bản sao và hỏi lại lần sau
 	The app failed to start: {error}	Ứng dụng không khởi động được: {error}
 	A browser with WebGPU or WebGL2 is required.	Cần trình duyệt hỗ trợ WebGPU hoặc WebGL2.
+	Pick the window's corners on the layout	Chọn hai góc cửa sổ in trên layout
+	A layout's plot area is set in the Page Setup Manager	Vùng in của layout được đặt trong Trình quản lý thiết lập trang

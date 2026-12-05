@@ -356,10 +356,17 @@ fn pagesetup_paper_table() {
     assert!(s.execute("pagesetup", &json!({"layout": "Layout1", "margins": [1, 2]})).is_err());
     assert!(s.execute("pagesetup", &json!({"layout": "Layout1", "width": 1e308, "height": 5})).is_err());
     assert!(s.execute("pagesetup", &json!({"paper": "A4"})).is_err(), "model tab needs a layout");
-    for area in ["extents", "display", "window", "limits"] {
-        let e = s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": area})).unwrap_err();
-        assert!(e.to_string().contains("not available yet"), "{area}: {e}");
-    }
+    // A layout takes its extents, its view and a window; limits are model space's, and a window
+    // needs corners.
+    assert!(s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": "limits"})).is_err());
+    assert!(s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": "window"})).is_err(), "a window needs corners");
+    assert!(s.execute("pagesetup", &json!({"layout": "Layout1", "window": [[0, 0], [10, 10]]})).is_err(), "a window goes with its area");
+    let r = s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": "window", "window": [[30, 20], [10, 5]]})).unwrap();
+    assert_eq!(r["page"]["plotArea"], "window");
+    let p = &s.doc().unwrap().layout("Layout1").unwrap().page;
+    assert!(p.plot_window[0] < p.plot_window[2] && p.plot_window[1] < p.plot_window[3], "{:?}", p.plot_window);
+    let r = s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": "extents"})).unwrap();
+    assert_eq!(r["page"]["plotArea"], "extents");
     let r = s.execute("pagesetup", &json!({"layout": "Layout1", "plotArea": "Layout"})).unwrap();
     assert_eq!(r["page"]["plotArea"], "layout");
     let report = s.execute("pagesetup", &Value::Null).unwrap();
