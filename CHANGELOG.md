@@ -5,6 +5,32 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.7 (2026-12-05)
+
+### Tính năng và cải tiến
+
+- Đưa ô sửa chữ (MTEXT và chữ một dòng) về như trước để chương trình ổn định, hết lỗi văng khi sửa chữ ở bản 0.21.6. (#51)
+
+### Việt hóa
+
+- Hướng dẫn sử dụng CADVie bằng tiếng Việt (13 trang) trong thư mục `docs/wiki`, đọc trực tiếp trên GitHub: cài đặt và cập nhật, làm quen giao diện, dòng lệnh và phím tắt, vẽ và bắt điểm, layer, chữ tiếng Việt và kích thước, block và REFEDIT, layout và in PDF, mở và lưu DWG, bản web, iPad, tự động hóa, báo lỗi và hỏi đáp. (#49)
+- README có liên kết tới hướng dẫn sử dụng. (#49)
+- Thêm mục **Trợ giúp ▸ Hướng dẫn sử dụng** trên cả bản Windows và bản web: mở hướng dẫn sử dụng CADVie bằng tiếng Việt trên GitHub. (#50)
+
+### Bản Windows và phát hành
+
+- Bản Windows tự cập nhật: bấm **Tải về và cập nhật** trong thông báo bản mới (hoặc **Cập nhật** trong Trợ giúp ▸ Kiểm tra cập nhật…), CADVie tự tải tệp, đối chiếu mã SHA-256 của bản phát hành, đóng lại (hỏi lưu bản vẽ chưa lưu), cài rồi tự mở lại. (#52)
+- Bản cài (MSI) chạy trình cài đặt bản mới đúng kiểu cài cũ (cho mọi người dùng thì Windows hỏi quyền quản trị); bản portable chép tệp mới đè vào đúng thư mục đang dùng, giữ nguyên cài đặt trong `CADCraftData`. (#52)
+- Lần mở sau CADVie báo đã lên phiên bản nào, hoặc lý do không cài được (bản cũ vẫn nguyên). (#52)
+- Hộp thoại cập nhật và các nút của hộp thoại hệ thống đã có tiếng Việt. (#52)
+- Hướng dẫn sử dụng: mục "Ô sửa chữ tại chỗ" mô tả lại đúng trình sửa chữ hiện tại. (#53)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.6 (ef98917)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.6...v0.21.7
+
 ## v0.21.6 (2026-12-05)
 
 ### Tính năng và cải tiến
