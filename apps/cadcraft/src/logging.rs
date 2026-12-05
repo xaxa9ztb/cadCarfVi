@@ -287,6 +287,7 @@ impl log::Log for AppLogger {
         if self.stderr {
             let _ = std::io::stderr().write_all(line.as_bytes());
         }
+        cadcraft_ui_egui::bugreport::remember(&line);
         self.sink.lock().unwrap_or_else(PoisonError::into_inner).write(&line);
     }
 

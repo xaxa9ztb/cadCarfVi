@@ -98,6 +98,7 @@ fn notice(app: &mut CadApp, ctx: &egui::Context) {
     let Some(message) = app.fault.message.clone() else { return };
     let t = Tokens::get();
     let mut dismiss = false;
+    let mut report = false;
     egui::Window::new("Internal error")
         .id(egui::Id::unique("cc_fault_notice"))
         .collapsible(false)
@@ -115,8 +116,15 @@ fn notice(app: &mut CadApp, ctx: &egui::Context) {
                 if ui.button("Dismiss").clicked() {
                     dismiss = true;
                 }
+                if ui.button(crate::tl!("Report this Problem…")).clicked() {
+                    report = true;
+                }
             });
         });
+    if report {
+        crate::bugreport::open(app, Some(message));
+        dismiss = true;
+    }
     if dismiss {
         app.fault.message = None;
     }
@@ -167,6 +175,12 @@ fn details(ui: &mut egui::Ui, t: Tokens, message: &str) {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use report::install_report_hook;
+
+/// The report this run wrote for its latest panic, if any (Report a Problem includes it).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn last_report() -> Option<std::path::PathBuf> {
+    report::last()
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 mod report {
