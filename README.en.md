@@ -23,9 +23,22 @@
 
 ## Download
 
-Windows builds are on the [Releases](https://github.com/xaxa9ztb/cadCarfVi/releases) page. The files
-keep the `cadcraft-<ver>-windows-x64` names so earlier installs keep updating. They are not code-signed.
-There are no prebuilt macOS, Linux or FreeBSD builds; build from source.
+Windows builds are on the [Releases](https://github.com/xaxa9ztb/cadCarfVi/releases) page:
+`CADVie-<ver>-windows-x64.msi` (installer) and `CADVie-<ver>-windows-x64-portable.zip` (unzip and run
+`cadcraft.exe`). The web version runs in the browser with nothing to install:
+[xaxa9ztb.github.io/cadCarfVi](https://xaxa9ztb.github.io/cadCarfVi/). There are no prebuilt macOS,
+Linux or FreeBSD builds; build from source.
+
+> [!WARNING]
+> **Unblock the ZIP before extracting it.** The files are not code-signed, so Windows marks them as
+> downloaded from the Internet and may block the portable copy from running. Right-click the `.zip` ▸
+> **Properties**, tick **Unblock** on the **General** tab, click **OK**, then extract. If you already
+> extracted it, delete that folder, unblock the ZIP and extract again. SmartScreen may still warn on
+> first run: choose **More info ▸ Run anyway**. If a work computer still blocks it, use the web
+> version or ask your IT department.
+
+Copies of 0.21.3 or earlier may not update themselves to newer releases, because the file names changed: download
+the new version once by hand, and later updates are offered as usual.
 
 ## Build
 
