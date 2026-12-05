@@ -2378,3 +2378,11 @@ menu	Modify	Hiệu chỉnh
 	Nested objects	Đối tượng lồng bên trong
 	Automatically select all nested objects	Tự động chọn mọi đối tượng lồng bên trong
 	Prompt to select nested objects	Hỏi để chọn đối tượng lồng bên trong
+	Full Ribbon	Ribbon đầy đủ
+	Panel Buttons Only	Chỉ nút nhóm
+	Panel Titles Only	Chỉ tên nhóm
+	Tabs Only	Chỉ thẻ
+	Ribbon State	Kiểu hiển thị Ribbon
+	Close Ribbon	Đóng Ribbon
+	Minimize Ribbon	Thu gọn Ribbon
+	Minimize or Restore Ribbon	Thu gọn hoặc khôi phục Ribbon

@@ -130,6 +130,13 @@ pub struct UiState {
     pub show_ribbon: bool,
     /// The ribbon tab shown, by its English name.
     pub ribbon_tab: String,
+    /// How much of the ribbon shows: full, or minimized to panel buttons, panel titles or tabs.
+    pub ribbon_state: ribbon::RibbonState,
+    /// The minimized state double-clicking a tab of the full ribbon goes back to.
+    pub ribbon_last_minimized: ribbon::RibbonState,
+    /// The panels a minimized ribbon shows open over the drawing (not kept).
+    #[serde(skip)]
+    pub ribbon_flyout: Option<ribbon::Flyout>,
     pub show_palettes: bool,
     pub show_toolbar: bool,
     pub show_file_tabs: bool,
@@ -247,6 +254,9 @@ impl Default for UiState {
             show_toolsets: true,
             show_ribbon: false,
             ribbon_tab: "Home".into(),
+            ribbon_state: ribbon::RibbonState::Full,
+            ribbon_last_minimized: ribbon::RibbonState::Tabs,
+            ribbon_flyout: None,
             show_palettes: true,
             show_toolbar: true,
             show_file_tabs: true,

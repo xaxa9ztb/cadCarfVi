@@ -338,7 +338,8 @@ fn units(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
     }
 }
 
-/// About window with About, Contributors and Models tabs, version, licence and project links.
+/// About window with About and Models tabs, version, licence and project links. CADVie has no
+/// Contributors tab: that list credits CADCraft's contributors, not this edition's (owner's call, 2026-12-05).
 fn about(ctx: &egui::Context, open: &mut bool) {
     let t = Tokens::get();
     let tab_id = egui::Id::unique("about_tab");
@@ -350,7 +351,7 @@ fn about(ctx: &egui::Context, open: &mut bool) {
         .show(ctx, |ui| {
             let mut tab = ui.data_mut(|d| d.get_temp::<u8>(tab_id)).unwrap_or(0);
             ui.horizontal(|ui| {
-                for (i, l) in ["About", "Contributors", "Models"].iter().enumerate() {
+                for (i, l) in ["About", "Models"].iter().enumerate() {
                     if ui.selectable_label(tab == i as u8, crate::i18n::t(l)).clicked() {
                         tab = i as u8;
                     }
@@ -359,8 +360,7 @@ fn about(ctx: &egui::Context, open: &mut bool) {
             ui.data_mut(|d| d.insert_temp(tab_id, tab));
             ui.separator();
             match tab {
-                1 => crate::credits::contributors_ui(ui),
-                2 => crate::credits::models_ui(ui),
+                1 => crate::credits::models_ui(ui),
                 _ => {
                     // The channel name, so a Nightly bug report names the channel it came from.
                     ui.heading(crate::os_window::drawn_name());

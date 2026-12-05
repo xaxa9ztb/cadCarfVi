@@ -499,3 +499,17 @@ fn hebrew_letters_draw_from_their_one_byte_places() {
     let stroke = crate::stroke_advance('ב', 6.0, 1.0);
     assert!((draws(cyr, 'ב') - stroke).abs() < 1e-9);
 }
+
+#[test]
+fn missing_vietnamese_legacy_font_recodes_its_text() {
+    // Missing: the TCVN3 text is measured and drawn as the Unicode text it stands for.
+    let f = TextFont::resolve_style("cadcraft-missing-vnromans.shx", "", false);
+    let TextFont::Recoded(enc, inner) = &f else { panic!("recoded: {f:?}") };
+    assert_eq!(*enc, crate::legacy_vn::Encoding::Tcvn3 { upper: false });
+    let (legacy, unicode) = ("Tr\u{AD}êng §¹i häc", "Trường Đại học");
+    assert!((crate::text_width(&f, legacy, 2.5, 1.0) - crate::text_width(inner, unicode, 2.5, 1.0)).abs() < 1e-9);
+    assert_eq!(crate::shape_line(&f, legacy, 2.5, 1.0, 0.0), crate::shape_line(inner, unicode, 2.5, 1.0, 0.0));
+    // Present: the user's own font draws the bytes as they are.
+    reg("cadcraft-test-vnromans.shx", TEXT_FONT);
+    assert!(TextFont::resolve_style("cadcraft-test-vnromans.shx", "", false).is_shx());
+}

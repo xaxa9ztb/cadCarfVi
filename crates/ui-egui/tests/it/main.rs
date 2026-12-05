@@ -57,6 +57,7 @@ mod press_first_clicks;
 mod properties_described;
 mod properties_units;
 mod quickcalc_toggle;
+mod ribbon_minimize;
 mod rapid_clicks;
 mod realtime_nav_release;
 mod save_changed_on_disk;

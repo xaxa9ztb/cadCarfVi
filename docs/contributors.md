@@ -1,5 +1,8 @@
 # Contributors in the About window
 
+> **CADVie:** the About window has no Contributors tab, because the list credits CADCraft's
+> contributors rather than this edition's. The data and `credits::contributors_ui` are kept unused.
+
 **About ▸ Contributors** credits everyone who contributed to CADCraft, and **About ▸ Models** credits
 the AI models named in `Co-Authored-By` trailers.
 

@@ -1585,3 +1585,11 @@ menu	View	视图
 	Nested objects	嵌套对象
 	Automatically select all nested objects	自动选择所有嵌套对象
 	Prompt to select nested objects	提示选择嵌套对象
+	Full Ribbon	完整功能区
+	Panel Buttons Only	仅面板按钮
+	Panel Titles Only	仅面板标题
+	Tabs Only	仅选项卡
+	Ribbon State	功能区状态
+	Close Ribbon	关闭功能区
+	Minimize Ribbon	最小化功能区
+	Minimize or Restore Ribbon	最小化或还原功能区

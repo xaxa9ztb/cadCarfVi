@@ -16,6 +16,8 @@ pub fn save(ui: &UiState) -> Result<String, String> {
         "showToolsets": ui.show_toolsets,
         "showPalettes": ui.show_palettes,
         "showRibbon": ui.show_ribbon,
+        "ribbonState": ui.ribbon_state,
+        "ribbonLastMinimized": ui.ribbon_last_minimized,
         "toolsetOrder": ui.toolset_order,
         "hiddenTools": ui.hidden_tools,
         "collapsedGroups": ui.collapsed_groups,
@@ -63,6 +65,13 @@ pub fn restore(ui: &mut UiState, saved: &str) -> Result<(), String> {
     if let Some(ribbon) = value.get("showRibbon").and_then(Value::as_bool) {
         ui.show_ribbon = ribbon;
     }
+    // A record saved before the ribbon could be minimized keeps the full ribbon.
+    if let Some(state) = value.get("ribbonState").and_then(Value::as_str).and_then(cadcraft_ui_egui::ribbon::RibbonState::parse) {
+        ui.ribbon_state = state;
+    }
+    if let Some(state) = value.get("ribbonLastMinimized").and_then(Value::as_str).and_then(cadcraft_ui_egui::ribbon::RibbonState::parse) {
+        ui.ribbon_last_minimized = state;
+    }
     Ok(())
 }
 
@@ -78,6 +87,7 @@ mod tests {
         source.run("ui.dock", json!({"operation":"float","panel":"toolSets","rect":[120,90,340,410]})).unwrap();
         source.run("ui.dock", json!({"operation":"close","panel":"properties"})).unwrap();
         source.ui.show_ribbon = true;
+        source.run("ui.ribbon.state", json!({"state":"panelTitles"})).unwrap();
         let saved = save(&source.ui).unwrap();
         let mut destination = CadApp::new(Session::default(), Services::default());
         destination.session.start("line").unwrap();
@@ -87,6 +97,7 @@ mod tests {
         assert_eq!(destination.ui.show_toolsets, source.ui.show_toolsets);
         assert_eq!(destination.ui.show_palettes, source.ui.show_palettes);
         assert!(destination.ui.show_ribbon, "the ribbon's visibility is kept");
+        assert_eq!(destination.ui.ribbon_state, source.ui.ribbon_state, "so is how far it is minimized");
         assert_eq!(destination.session.running.as_ref().map(|command| command.id.as_str()), Some("line"));
         assert_eq!(destination.session.doc().unwrap(), &before);
     }
