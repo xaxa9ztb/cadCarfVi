@@ -77,9 +77,19 @@ Trong đó có thư mục `logs` (nhật ký), `support` (tệp LISP khởi đ�
 
 ## Cập nhật
 
-- Bản Windows tự kiểm tra bản mới mỗi lần khởi động; có bản mới thì hiện thông báo kèm nút tải.
+- Bản Windows tự kiểm tra bản mới mỗi lần khởi động; có bản mới thì hiện thông báo.
   Tắt bằng ô **Kiểm tra cập nhật khi CADVie khởi động** trong **Công cụ ▸ Tùy chọn...**.
 - Kiểm tra bằng tay: **Trợ giúp ▸ Kiểm tra cập nhật…**.
+- Từ bản **0.21.7**, bấm **Tải về và cập nhật** (hoặc **Cập nhật** trong hộp kiểm tra) là CADVie tự
+  làm hết: tải tệp của bản mới, đối chiếu mã SHA-256 công bố trong bản phát hành, đóng lại (hỏi lưu
+  bản vẽ chưa lưu), cài rồi tự mở lại.
+  - Bản cài (MSI): chạy trình cài đặt bản mới với thanh tiến trình. Bản cài cho mọi người dùng thì
+    Windows sẽ hỏi quyền quản trị.
+  - Bản portable: chép các tệp mới đè vào đúng thư mục đang dùng; thư mục `CADCraftData` (cài đặt,
+    nhật ký) giữ nguyên.
+  - Bấm **Để sau** thì bản cập nhật được cài khi bạn đóng CADVie.
+  - Lần mở sau, CADVie báo đã lên phiên bản nào, hoặc lý do không cài được (khi đó bản cũ vẫn nguyên).
+  - Các bản trước 0.21.7 chưa có tính năng này: tải và cài bằng tay một lần.
 - Chỉ các bản phát hành của CADVie được báo, không lẫn với bản của CADCraft.
 - Bản **0.21.3 trở về trước** có thể không nhận được thông báo do tên tệp phát hành đã đổi: hãy tải
   bản mới một lần theo cách ở trên, các lần sau sẽ được báo bình thường.

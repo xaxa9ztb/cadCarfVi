@@ -84,6 +84,10 @@ pub(crate) fn host() -> Arc<Host> {
     Arc::new(
         Host::builder(AppInfo { id: "cadcraft", name: "CADVie", version: env!("CARGO_PKG_VERSION") })
             .icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.cadcraft.png"))
+            // The update dialogs and the dialog host's words follow the interface language
+            // (`CadApp::frame_input` switches it).
+            .i18n(crate::i18n::framework_catalogs())
+            .lang(craft_i18n::Lang::EN)
             .build(),
     )
 }
@@ -150,6 +154,10 @@ impl CadApp {
         // sizes on the sizes' identity, so a fresh `Arc` each frame (what `RootEnv::new` gives)
         // re-derived the whole theme on every frame.
         root.sizes = Arc::clone(&ROOT_SIZES);
+        let lang = crate::i18n::framework_lang(self.language());
+        if self.framework_host.lang() != lang {
+            self.framework_host = Arc::new(self.framework_host.with_lang(lang));
+        }
         let app_modal = crate::docking::native_input_blocked(self, ctx).then_some(ViewportId::ROOT);
         FrameInput::new(root).commands(CommandInput::new().overrides(command_overrides())).host(Arc::clone(&self.framework_host)).app_modal(app_modal)
     }

@@ -944,6 +944,7 @@ dependencies = [
  "craft-behavior",
  "craft-control",
  "craft-host",
+ "craft-i18n",
  "craft-image-codecs",
  "craft-keymap",
  "craft-theme",

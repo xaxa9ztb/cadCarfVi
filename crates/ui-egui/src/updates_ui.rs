@@ -20,12 +20,29 @@ pub struct Runtime {
     check_requested: bool,
     /// The current result was already written to the command history.
     result_echoed: bool,
+    /// The Windows release copy's own update (installer or portable; [`crate::win_update`]).
+    pub(crate) windows: crate::win_update::State,
+    /// The running copy when it updates through [`crate::win_update`]; `None` elsewhere (other
+    /// platforms, builds from source), where Download opens the release page.
+    pub(crate) windows_copy: Option<crate::win_update::Copy>,
 }
 
 impl Default for Runtime {
     fn default() -> Self {
-        Self { updater: Updater::new(&crate::UPDATE_APP, VERSION), enabled: false, check_requested: false, result_echoed: false }
+        Self {
+            updater: Updater::new(&crate::UPDATE_APP, VERSION).with_translator(translate),
+            enabled: false,
+            check_requested: false,
+            result_echoed: false,
+            windows: crate::win_update::State::default(),
+            windows_copy: crate::win_update::this_copy().cloned(),
+        }
     }
+}
+
+/// The updater's own messages ("Update ready…", why an update failed) in the interface language.
+fn translate(text: &str, args: &[(&str, &str)]) -> String {
+    craft_update::translate::fill(crate::i18n::t(text), args)
 }
 
 impl CadApp {
@@ -96,7 +113,12 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
             may_close = true;
         }
         Some(DialogResult::Ok(CheckChoice::Update)) => {
-            app.updates_rt.updater.request_install(true);
+            let release = app.updates_rt.updater.available().cloned();
+            if crate::win_update::offer(app, release.as_ref(), ctx) {
+                app.updates_rt.updater.dismiss_status();
+            } else {
+                app.updates_rt.updater.request_install(true);
+            }
         }
         Some(DialogResult::Ok(CheckChoice::Download)) => ctx.open_url(egui::OpenUrl::new_tab(crate::UPDATE_APP.releases_url())),
         // Close, Esc and the close box dismiss the outcome it showed.
@@ -104,7 +126,14 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
         None => {}
     }
     match app.updates_rt.updater.run(&mut app.framework_dialogs, may_close) {
-        Action::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
+        // The prompt's Download: a Windows release copy downloads and installs the release
+        // itself; anything else gets the release page.
+        Action::OpenUrl(url) => {
+            let release = app.updates_rt.updater.available().cloned();
+            if !crate::win_update::offer(app, release.as_ref(), ctx) {
+                ctx.open_url(egui::OpenUrl::new_tab(url));
+            }
+        }
         // The guarded close path asks about unsaved changes. The install helper starts when the
         // app exits and drops the updater.
         Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -119,7 +148,11 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
     let rt = &app.updates_rt;
     let shows = !closing && result_window_shows(rt.updater.status(), rt.updater.prompt_open());
     if shows && !app.framework_dialogs.is_open::<UpdateCheckDialog>() {
-        app.framework_dialogs.open(UpdateCheckDialog::new(VERSION));
+        let dialog = UpdateCheckDialog::new(VERSION);
+        // A Windows release copy offers Update, which `win_update` carries out, instead of the
+        // dialog's "download manually" (craft-update installs only into signed copies).
+        let dialog = if rt.windows_copy.is_some() { dialog.with_self_updating(true) } else { dialog };
+        app.framework_dialogs.open(dialog);
     }
     let updater = &app.updates_rt.updater;
     let (status, installing, message) = (updater.status().clone(), updater.is_installing(), updater.status_message());
@@ -131,6 +164,10 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
     // The prompt taking over dismisses the outcome the dialog showed.
     if !shows && app.framework_dialogs.is_open::<UpdateCheckDialog>() {
         app.framework_dialogs.cancel::<UpdateCheckDialog>(ctx);
+    }
+    // A downloaded Windows update closes the app through its close path, which asks about unsaved drawings.
+    if crate::win_update::show(app, ctx) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 

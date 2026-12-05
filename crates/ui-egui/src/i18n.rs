@@ -456,6 +456,48 @@ fn catalog(language: &str) -> Option<&'static Catalog<'static>> {
     })
 }
 
+/// The Vietnamese label of the update prompt's Download button where Download installs the update
+/// itself ([`crate::win_update`]): the prompt's button keeps craft-update's English key.
+#[cfg(not(target_arch = "wasm32"))]
+const VI_SELF_UPDATE_ROWS: &str = "@id\tupdateDialog.download\tTải về và cập nhật\n";
+
+/// The app's catalogs for the framework's own dialogs and words (the update dialogs, the dialog
+/// host's buttons): craft-i18n reads the same `context⇥English⇥translation` rows, so a library word
+/// with the same English text shows the app's translation. Built once; the texts are borrowed.
+pub fn framework_catalogs() -> std::sync::Arc<craft_i18n::I18n> {
+    static EMBEDDED: OnceLock<Vec<(&'static str, &'static str, &'static str)>> = OnceLock::new();
+    static I18N: OnceLock<std::sync::Arc<craft_i18n::I18n>> = OnceLock::new();
+    I18N.get_or_init(|| {
+        let embedded = EMBEDDED.get_or_init(|| {
+            LANGUAGES
+                .iter()
+                .filter(|l| !l.source.is_empty())
+                .map(|l| {
+                    let shared = match l.code {
+                        "zh" => include_str!("i18n/zh_shared.tsv"),
+                        #[cfg(not(target_arch = "wasm32"))]
+                        "vi" if crate::win_update::supported() => VI_SELF_UPDATE_ROWS,
+                        _ => "",
+                    };
+                    (l.code, shared, l.source)
+                })
+                .collect()
+        });
+        let offered: Vec<&str> = embedded.iter().map(|(code, _, _)| *code).collect();
+        let (i18n, problems) = craft_i18n::I18n::new(embedded.as_slice(), &offered);
+        for problem in problems {
+            log::debug!("framework catalogs: {problem}");
+        }
+        std::sync::Arc::new(i18n)
+    })
+    .clone()
+}
+
+/// The framework's language for the interface language `code` (English when it has no catalog).
+pub fn framework_lang(code: &str) -> craft_i18n::Lang {
+    framework_catalogs().from_code(code).unwrap_or(craft_i18n::Lang::EN)
+}
+
 pub fn tr<'a>(language: &str, source: &'a str) -> &'a str {
     catalog(language).and_then(|c| c.get(&("", source))).copied().unwrap_or(source)
 }
