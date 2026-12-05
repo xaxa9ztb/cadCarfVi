@@ -1829,8 +1829,7 @@ menu	Modify	Hiệu chỉnh
 	Navigate	Điều hướng
 	Palettes	Bảng công cụ
 	Ribbon	Ribbon
-	Vietnamese edition, based on CADCraft by the ArtCraft team. Not an official ArtCraft build.	Bản tiếng Việt, dựa trên CADCraft của nhóm ArtCraft. Không phải bản phát hành chính thức của ArtCraft.
-	Original CADCraft project	Dự án CADCraft gốc
+	Developed by {developer}	Phát triển bởi {developer}
 	Project Page on GitHub…	Trang dự án trên GitHub…
 # 2026-12-04: added the strings the other full catalogs had and vi lacked (prompts, dialogs, hatch tile capture).
 	(1, 2, 4, 8, 16, 32, 64, 128, or 256)	(1, 2, 4, 8, 16, 32, 64, 128 hoặc 256)
@@ -1838,7 +1837,7 @@ menu	Modify	Hiệu chỉnh
 	>> Expression	>> Biểu thức
 	A segment is too small for the tile capture precision.	Có một đoạn quá nhỏ so với độ chính xác khi lấy mẫu ô.
 	Add line family	Thêm họ đường
-	AI apps reach the open CADVie window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADVie without a window.	Ứng dụng AI sẽ kết nối với cửa sổ CADVie đang mở khi ArtCraft Launcher › Settings › AI agents có trên máy tính này. Trước đó, chúng làm việc với CADVie mà không cần cửa sổ.
+	On this computer AI apps work with CADVie without a window; they cannot reach the open window yet.	Trên máy này, ứng dụng AI làm việc với CADVie không cần cửa sổ; chúng chưa kết nối được với cửa sổ đang mở.
 	AI apps work with the desktop app; the web version has no connection for them.	Ứng dụng AI làm việc với bản desktop; bản web không có kết nối cho chúng.
 	Align block with object?	Căn block theo đối tượng?
 	Associate the hatch with the new boundary?	Liên kết hatch với đường bao mới?

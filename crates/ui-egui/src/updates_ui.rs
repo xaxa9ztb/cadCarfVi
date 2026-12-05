@@ -299,4 +299,61 @@ mod tests {
         app.run("options", serde_json::json!({ "reset": true })).unwrap();
         assert!(checks_at_start(&app));
     }
+
+    /// Every text the pass painted.
+    fn painted_text(out: &egui::FullOutput) -> String {
+        let mut text = String::new();
+        for clipped in &out.shapes {
+            if let egui::epaint::Shape::Text(shape) = &clipped.shape {
+                text.push_str(shape.galley.text());
+                text.push('\n');
+            }
+        }
+        text
+    }
+
+    /// The update dialogs name this edition's developer, never the upstream suite's, and show in the
+    /// interface language chosen after the first frames.
+    #[test]
+    fn update_dialog_names_cadvie_developer_in_vietnamese() {
+        assert_eq!(craft_update::suite::CADCRAFT.developer, crate::DEVELOPER, "vendor/craft-update names the same developer");
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let mut app = CadApp::new(cadcraft_engine::Session::empty(), crate::Services::default());
+        let release = craft_update::Release {
+            tag: "v99.0.0".into(),
+            version: None,
+            name: "CADVie v99.0.0".into(),
+            published_at: None,
+            html_url: String::new(),
+            notes: String::new(),
+            prerelease: false,
+            assets: Vec::new(),
+            repo: String::new(),
+        };
+        app.updates_rt.updater = Updater::ready_for_tests(&crate::UPDATE_APP, VERSION, release, || Ok(()));
+        let mut text = String::new();
+        for pass in 0..8 {
+            if pass == 2 {
+                app.ui.interface_language = crate::i18n::Preference::Vietnamese;
+            }
+            if pass == 4 {
+                check_now(&mut app);
+            }
+            let mut raw = egui::RawInput::default();
+            app.raw_input_hook(&ctx, &mut raw);
+            app.before_input(&ctx);
+            let mut out = ctx.run_ui(raw, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+            text = painted_text(&out);
+        }
+        let title = crate::i18n::tr("vi", "Check for Updates");
+        assert_ne!(title, "Check for Updates", "the catalog translates the title");
+        assert!(text.contains(title), "the dialog shows in Vietnamese: {text}");
+        assert!(text.contains(crate::DEVELOPER), "the dialog names the developer: {text}");
+        assert!(!text.contains("ArtCraft"), "no upstream developer: {text}");
+    }
 }
