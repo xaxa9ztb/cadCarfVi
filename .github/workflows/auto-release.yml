@@ -84,10 +84,15 @@ jobs:
             echo "::error::secret RELEASE_TOKEN is missing. Add a fine-grained personal access token for this repository with 'Contents: Read and write' under Settings > Secrets and variables > Actions, named RELEASE_TOKEN, then run this workflow by hand (Actions > Auto release > Run workflow)."
             exit 1
           fi
-          # checkout stored the GITHUB_TOKEN as an auth header, which would win over the URL token.
-          git config --local --unset-all http.https://github.com/.extraheader || true
+          # checkout keeps the GITHUB_TOKEN as an auth header in an included credentials file, which wins
+          # over a token in the URL (the push then runs as github-actions[bot] and gets 403). An empty
+          # value on the command line resets that header list, then the release token is the only one.
+          basic=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
           git tag "$TAG" "$GITHUB_SHA"
-          git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" "refs/tags/$TAG"
+          git -c "http.https://github.com/.extraheader=" \
+              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" \
+              push "https://github.com/${REPO}.git" "refs/tags/$TAG"
           {
             echo "Pushed tag **$TAG** on \`$GITHUB_SHA\`."
             echo "The Windows build, the web build and the changelog now run on it: https://github.com/${REPO}/actions"
