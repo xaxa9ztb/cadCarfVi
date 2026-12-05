@@ -183,6 +183,9 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
     if let Some(r) = crate::bedit::route(app, id, params) {
         return Some(r);
     }
+    if let Some(r) = crate::refeditdlg::route(app, id, params) {
+        return Some(r);
+    }
     #[cfg(target_arch = "wasm32")]
     if let Some(r) = crate::windows_download::route(app, id) {
         return Some(r);
