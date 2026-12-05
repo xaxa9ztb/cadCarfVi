@@ -27,6 +27,7 @@ pub mod animation;
 pub mod attedit;
 pub mod attentry;
 pub mod autosave;
+pub mod bugreport;
 pub mod bedit;
 pub mod canvas;
 pub mod capture;
@@ -456,6 +457,8 @@ pub struct CadApp {
     pub gpu_notice: Option<autosave::GpuNotice>,
     /// Panics caught around the frame ([`fault`]).
     pub fault: fault::UiFault,
+    /// The Report a Problem window's draft (Help ▸ Report a Problem…).
+    pub bug_report: bugreport::Draft,
     /// The notice shown while autosave fails (see [`autosave::failure_notice`]).
     pub autosave_notice: Option<autosave::AutosaveNotice>,
     /// The Command Aliases dialog while open ([`aliasdlg`]).
@@ -542,6 +545,7 @@ impl CadApp {
             gpu_faults: std::sync::Arc::default(),
             gpu_notice: None,
             fault: fault::UiFault::default(),
+            bug_report: bugreport::Draft::default(),
             autosave_notice: None,
             alias_dlg: None,
             hatch_dlg: None,
