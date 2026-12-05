@@ -343,6 +343,17 @@ impl Look {
     pub(crate) fn preview(s: &cadcraft_engine::Settings) -> Look {
         Look { width: if s.previeweffect == 0 { 1.0 } else { 2.0 }, dashed: s.previeweffect != 1 }
     }
+    /// The rollover look for the object under the cursor: text (TEXT, MTEXT, attribute
+    /// definitions) keeps `preview`'s colour but is drawn solid and thin, its glyphs filled
+    /// see-through. Dashing or thickening every glyph outline blurred the text into a fuzzy glow;
+    /// other objects keep `preview`.
+    pub(crate) fn rollover(kind: &cadcraft_doc::EntityKind, preview: Look) -> Look {
+        use cadcraft_doc::EntityKind as K;
+        match kind {
+            K::Text(_) | K::MText(_) | K::AttDef(_) => Look { width: 1.0, dashed: false },
+            _ => preview,
+        }
+    }
 }
 
 /// Draw selected/hovered entities as highlight overlays: `prims` are indices into `list` (from

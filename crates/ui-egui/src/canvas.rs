@@ -500,6 +500,7 @@ fn paint_content_highlights(frame: &mut CanvasPaint<'_>, bg: Rgb, sel: &[Handle]
     let scale = frame.xf.scale;
     let (hover, cursor) = (app.canvas.hover, app.canvas.cursor);
     app.canvas.hover_part.update(&app.session, hover, cursor, scale);
+    let hover_look = hover.and_then(|h| app.session.doc().ok()?.entity(h).map(|e| Look::rollover(&e.kind, preview_look))).unwrap_or(preview_look);
     // The active viewport's contents, drawn apart from the layout's list, under its own objects.
     // `masked`: its outline is in the stencil buffer this frame.
     let mut masked = false;
@@ -565,7 +566,7 @@ fn paint_content_highlights(frame: &mut CanvasPaint<'_>, bg: Rgb, sel: &[Handle]
             {
                 c.vp_hover.update(st, &[h], scale);
                 let list = &c.vp_hover.list;
-                draw_highlight(&clipped, &xf, list, &(0..list.prims.len()).collect::<Vec<_>>(), t.hover, preview_look);
+                draw_highlight(&clipped, &xf, list, &(0..list.prims.len()).collect::<Vec<_>>(), t.hover, hover_look);
             }
             if let Some(look) = selection_look
                 && !sel.is_empty()
@@ -607,7 +608,7 @@ fn paint_content_highlights(frame: &mut CanvasPaint<'_>, bg: Rgb, sel: &[Handle]
         } else if let Some(h) = *hover
             && !sel.contains(&h)
         {
-            draw_highlight(painter, &xf, list, &prim_index.prims(*list_gen, list, &[h]), t.hover, preview_look);
+            draw_highlight(painter, &xf, list, &prim_index.prims(*list_gen, list, &[h]), t.hover, hover_look);
         }
         if let Some(look) = selection_look {
             if !sel.is_empty() {
