@@ -32,6 +32,7 @@
 </p>
 
 <p align="center">
+  <a href="docs/wiki/README.md"><b>Hướng dẫn sử dụng</b></a> ·
   <a href="#cadvie-có-gì-khác">Có gì khác</a> ·
   <a href="#tải-về">Tải về</a> ·
   <a href="#tính-năng">Tính năng</a> ·
@@ -41,6 +42,10 @@
   <a href="#tự-build-từ-mã-nguồn">Tự build</a> ·
   <a href="#giấy-phép-và-nguồn-gốc">Giấy phép</a>
 </p>
+
+> [!TIP]
+> **Mới dùng CADVie?** Đọc [Hướng dẫn sử dụng](docs/wiki/README.md) bằng tiếng Việt: cài đặt, giao
+> diện, lệnh vẽ, chữ tiếng Việt, in ấn, bản web và iPad.
 
 ## CADVie có gì khác
 
