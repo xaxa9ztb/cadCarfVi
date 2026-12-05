@@ -5,7 +5,8 @@ quen của người dùng AutoCAD: dòng lệnh, bắt điểm, layer, kích th�
 CADVie được sửa đổi từ [CADCraft](https://github.com/storytold/cadcraft) của nhóm ArtCraft và bổ
 sung phần Việt hóa, bản web mở được DWG, chế độ cho iPad cùng nhiều lệnh và hộp thoại mới.
 
-Hướng dẫn này viết cho bản **0.21.6** (tháng 12/2026). Tên lệnh và biến hệ thống giữ tiếng Anh như
+Hướng dẫn này viết cho bản **0.21.6** (tháng 12/2026). Từ bản sau 0.21.6, mở trang này trong phần mềm bằng **Trợ giúp ▸ Hướng dẫn
+sử dụng**. Tên lệnh và biến hệ thống giữ tiếng Anh như
 AutoCAD (LINE, TRIM, LTSCALE…); tên menu và nút viết đúng như trên giao diện tiếng Việt.
 
 ![Giao diện CADVie: Ribbon ở trên, bảng Bộ công cụ bên trái, bảng Layer và Thuộc tính bên phải, dòng lệnh ở giữa phía dưới](../images/wiki/giao-dien.png)
