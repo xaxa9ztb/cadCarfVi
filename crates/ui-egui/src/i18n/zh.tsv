@@ -1546,3 +1546,10 @@ menu	View	视图
 	Project Page on GitHub…	GitHub 项目页面…
 	Touch Mode	触控模式
 	Automatic	自动
+	Download for Windows	下载 Windows 版
+	Installer (.msi)	安装版 (.msi)
+	Portable (.zip)	便携版，无需安装 (.zip)
+	All releases…	所有版本…
+	Get the desktop edition: faster, works offline, opens files from your computer	获取桌面版：更快、可离线使用、直接打开电脑上的文件
+	Download for Windows: installer	下载 Windows 版：安装版
+	Download for Windows: portable	下载 Windows 版：便携版

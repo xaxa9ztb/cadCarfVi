@@ -2339,3 +2339,10 @@ menu	Modify	Hiệu chỉnh
 	Keep the copies and ask again next time	Giữ các bản sao và hỏi lại lần sau
 	The app failed to start: {error}	Ứng dụng không khởi động được: {error}
 	A browser with WebGPU or WebGL2 is required.	Cần trình duyệt hỗ trợ WebGPU hoặc WebGL2.
+	Download for Windows	Tải bản Windows
+	Installer (.msi)	Bản cài đặt (.msi)
+	Portable (.zip)	Bản portable, không cần cài (.zip)
+	All releases…	Tất cả bản phát hành…
+	Get the desktop edition: faster, works offline, opens files from your computer	Tải bản máy tính: chạy nhanh hơn, dùng được khi không có mạng, mở tệp ngay trên máy
+	Download for Windows: installer	Tải bản Windows: cài đặt
+	Download for Windows: portable	Tải bản Windows: portable

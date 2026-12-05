@@ -552,7 +552,13 @@ pub fn start_page(app: &mut CadApp, ui: &mut egui::Ui) {
     );
     let mut y = left.top() + 140.0;
     let mut action = None;
-    for (label, cmd) in [("Open...", "open"), ("New", "new"), ("New (metric)", "new.metric"), ("Open sample drawing", "sample")] {
+    let buttons = [("Open...", "open"), ("New", "new"), ("New (metric)", "new.metric"), ("Open sample drawing", "sample")];
+    // The web build offers the desktop edition too (`windows_download`).
+    #[cfg(target_arch = "wasm32")]
+    let web: &[(&str, &str)] = &[("Download for Windows: installer", "ui.download.msi"), ("Download for Windows: portable", "ui.download.zip")];
+    #[cfg(not(target_arch = "wasm32"))]
+    let web: &[(&str, &str)] = &[];
+    for &(label, cmd) in buttons.iter().chain(web) {
         let br = Rect::from_min_size(pos2(left.left() + 34.0, y), vec2(220.0, 34.0));
         let resp = ui.interact(br, ui.scope_id().with(("start", cmd)), Sense::click());
         p.rect_stroke(br, 2.0, Stroke::new(1.0, if resp.hovered() { t.text } else { t.text_dim }), egui::StrokeKind::Inside);
@@ -626,6 +632,7 @@ pub fn start_page(app: &mut CadApp, ui: &mut egui::Ui) {
         Some("sample") => {
             app.start("ui.sample");
         }
+        Some(id) if id.starts_with("ui.download.") => app.start(id),
         _ => {}
     }
 }
