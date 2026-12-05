@@ -72,6 +72,8 @@ Generated-in-code assets are original and have no file to list:
 | `docs/images/ui-apartment.png` | CADCraft contributors | screenshot of CADCraft itself (examples/apartment.dxf) | MIT OR Apache-2.0 | Original; no Autodesk UI |
 | `docs/images/ui-layout.png` | CADCraft contributors | screenshot of CADCraft itself (a layout of examples/apartment.dxf) | MIT OR Apache-2.0 | Original; no Autodesk UI |
 | `docs/images/ui-bracket.png` | CADCraft contributors | screenshot of CADCraft itself (sample drawing generated in code) | MIT OR Apache-2.0 | Original; no Autodesk UI |
+| `docs/images/wiki/giao-dien.png` | CADVie contributors | screenshot of CADVie itself (default layout with Tool Sets, Vietnamese UI) | MIT OR Apache-2.0 | Original; no Autodesk UI |
+| `docs/images/wiki/web-mo-dwg.png` | CADVie contributors | screenshot of the CADVie web build with a DWG it saved (Vietnamese text) | MIT OR Apache-2.0 | Original; no Autodesk UI |
 
 ## Interface translations
 
