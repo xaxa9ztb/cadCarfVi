@@ -47,8 +47,8 @@ impl Kind {
 /// The release asset of `kind` for `version` (the file names `packaging/windows/package.ps1` writes and `windows-portable.yml` uploads).
 pub fn asset_url(kind: Kind, version: &str) -> String {
     let file = match kind {
-        Kind::Installer => format!("cadcraft-{version}-windows-x64.msi"),
-        Kind::Portable => format!("cadcraft-{version}-windows-x64-portable.zip"),
+        Kind::Installer => format!("CADVie-{version}-windows-x64.msi"),
+        Kind::Portable => format!("CADVie-{version}-windows-x64-portable.zip"),
     };
     format!("https://github.com/{REPO}/releases/download/v{version}/{file}")
 }
@@ -118,11 +118,24 @@ mod tests {
     fn asset_urls_match_the_release_file_names() {
         let msi = asset_url(Kind::Installer, "1.2.3");
         let zip = asset_url(Kind::Portable, "1.2.3");
-        assert!(msi.ends_with("/releases/download/v1.2.3/cadcraft-1.2.3-windows-x64.msi"));
-        assert!(zip.ends_with("/releases/download/v1.2.3/cadcraft-1.2.3-windows-x64-portable.zip"));
+        assert!(msi.ends_with("/releases/download/v1.2.3/CADVie-1.2.3-windows-x64.msi"));
+        assert!(zip.ends_with("/releases/download/v1.2.3/CADVie-1.2.3-windows-x64-portable.zip"));
         // The names the Windows packaging script writes (x64 is the architecture the release builds).
         let script = include_str!("../../../packaging/windows/package.ps1");
-        assert!(script.contains("\"cadcraft-$Version-windows-$Arch-portable.zip\""));
-        assert!(script.contains("\"cadcraft-$Version-windows-$Arch.msi\""));
+        assert!(script.contains("\"CADVie-$Version-windows-$Arch-portable.zip\""));
+        assert!(script.contains("\"CADVie-$Version-windows-$Arch.msi\""));
+    }
+
+    /// The update check of an installed copy must still recognise the release files once they
+    /// are named CADVie-…: a stem it doesn't know means it never offers the update.
+    #[test]
+    fn the_update_check_recognises_the_release_file_names() {
+        let stems: Vec<&str> = crate::UPDATE_APP.stems().collect();
+        for kind in [Kind::Installer, Kind::Portable] {
+            let url = asset_url(kind, "1.2.3");
+            let name = url.rsplit('/').next().unwrap_or_default();
+            let parsed = craft_update::platform::parse_asset_name(name, &stems);
+            assert_eq!(parsed.map(|a| (a.version, a.token)), Some(("1.2.3".to_string(), "windows-x64".to_string())), "{name}");
+        }
     }
 }
