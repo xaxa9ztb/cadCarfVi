@@ -1593,3 +1593,9 @@ menu	View	视图
 	Close Ribbon	关闭功能区
 	Minimize Ribbon	最小化功能区
 	Minimize or Restore Ribbon	最小化或还原功能区
+	Justify Text	调整文字对正
+	Explode Text	分解文字
+	Enclose Text	为文字加框
+	Enclose Text with Object	用对象为文字加框
+	Number Text	文字编号
+	Auto Number	自动编号
