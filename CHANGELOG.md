@@ -5,6 +5,23 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.4 (2026-12-05)
+
+### Bản Windows và phát hành
+
+- Tệp tải về trong mỗi bản phát hành đổi tên thành `CADVie-<phiên bản>-windows-x64.msi` (bộ cài) và `CADVie-<phiên bản>-windows-x64-portable.zip` (bản di động); nút tải bản Windows trên web trỏ tới tên mới. (#32)
+- Bản phát hành CADVie 0.21.4: sửa lỗi bấm đúp vào text, block hoặc hatch trong layout không mở trình sửa. (#31)
+
+### Sửa lỗi
+
+- Sửa lỗi: trong layout, bấm đúp vào text, block hoặc hatch vẽ trên khổ giấy giờ mở đúng trình sửa (sửa text, Trình sửa block, sửa thuộc tính, sửa hatch) như trong Model. Bấm đúp vào chỗ trống trong viewport vẫn vào viewport như trước. (#30)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.3 (06c5c63)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.3...v0.21.4
+
 ## v0.21.3 (2026-12-05)
 
 ### Tính năng và cải tiến
