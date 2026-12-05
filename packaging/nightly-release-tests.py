@@ -715,6 +715,10 @@ def workflow_keys(source):
 
 SHARED_CALLEE = re.compile(r"storytold/craft-common-actions/\.github/workflows/([\w.-]+\.ya?ml)@(\S+)", re.IGNORECASE)
 INSPECTED_KEYS = {"environment", "uses"}
+# Workflows of this Vietnamese edition allowed to bind an environment: the GitHub Pages deploy
+# (actions/deploy-pages needs the github-pages environment). It holds no secrets and is not part of
+# the nightly signer's trust closure: this edition does not run upstream's nightly signer at all.
+ENVIRONMENT_ALLOWED = {"web-pages.yml"}
 
 
 def trust_closure_problems(workflows):
@@ -730,6 +734,8 @@ def trust_closure_problems(workflows):
             if key not in INSPECTED_KEYS:
                 continue
             if key == "environment":
+                if name in ENVIRONMENT_ALLOWED:
+                    continue
                 problems.append(f"{name} binds an environment directly (line {number})")
                 continue
             if value is None or multiline:
@@ -762,6 +768,12 @@ class NightlySignerBranchTrustClosure(unittest.TestCase):
 
     def test_trust_closure_scan_passes_on_this_tree(self):
         self.assertEqual(trust_closure_problems(app_workflows()), [])
+
+    def test_only_the_pages_deploy_may_bind_an_environment(self):
+        pages = "jobs:\n  deploy:\n    runs-on: ubuntu-latest\n    environment:\n      name: github-pages\n"
+        tree = app_workflows()
+        self.assertEqual(trust_closure_problems({**tree, "web-pages.yml": pages}), [])
+        self.assertEqual(trust_closure_problems({**tree, "other.yml": pages}), ["other.yml binds an environment directly (line 4)"])
 
     def test_trust_closure_scan_refuses_each_route_into_an_environment(self):
         tree = app_workflows()
