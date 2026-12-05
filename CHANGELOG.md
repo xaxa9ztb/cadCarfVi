@@ -5,6 +5,38 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.2 (2026-12-05)
+
+### Tính năng và cải tiến
+
+- Bấm đúp vào một block trên bản vẽ để sửa ngay, không cần gõ lệnh: block thường mở Trình sửa block (BEDIT), block có thuộc tính mở hộp thoại sửa thuộc tính, tham chiếu ngoài (xref) mở chế độ sửa tại chỗ (REFEDIT). (#20)
+- Trình quản lý thiết lập trang (Page Setup Manager): ô "Vùng in" (Plot area) của layout giờ chọn được Layout, Phạm vi (Extents), Hiển thị (Display) hoặc Cửa sổ (Window, có nút "Cửa sổ <" để chọn hai góc trên layout). (#22)
+- Bản in PDF/máy in của layout làm theo vùng in đã chọn: Extents in phạm vi hiện tại của layout theo tỉ lệ đã lưu hoặc vừa khổ giấy; Display in khung nhìn layout lúc chọn; Window in cửa sổ đã chọn. (#22)
+- Bản vẽ mở từ AutoCAD lưu vùng in "Extents" giờ in đúng phạm vi thay vì in cả tờ giấy. (#22)
+
+### Bản web
+
+- Bản web mượt hơn: mỗi khung hình khi zoom, pan hay rê chuột nhẹ hơn khoảng 30% (giao diện không còn tính lại toàn bộ màu và kích thước ở mỗi khung hình). Bản Windows cũng được lợi. (#23)
+- Bản web có nút **⬇ Tải bản Windows** ở cuối thanh menu (và Trợ giúp ▸ Tải bản Windows, trang Bắt đầu): chọn bản cài đặt (.msi) hoặc bản portable không cần cài (.zip). (#23)
+
+### Bản Windows và phát hành
+
+- Phát hành tự động: khi một thay đổi nâng số phiên bản được đưa vào nhánh chính, bản Windows, bản web và ghi chú phát hành được tạo ra mà không cần bấm "Publish release". (#19)
+- Bản phát hành CADVie 0.21.2: gom các thay đổi từ bản 0.21.1 (nhấp đúp để sửa block, vùng in theo thiết lập trang, báo lỗi từ menu Trợ giúp, web nhanh hơn và có liên kết tải bản Windows). (#24)
+- Sửa quy trình tự động tạo tag phát hành khi nâng phiên bản. (#25)
+
+### Sửa lỗi
+
+- Thêm Trợ giúp ▸ Báo lỗi… trên cả bản Windows và bản web: viết mô tả (không bắt buộc), ứng dụng tự kèm phiên bản, hệ điều hành/trình duyệt, nhật ký và lịch sử lệnh gần đây; xem trước toàn bộ nội dung rồi gửi thành issue trên GitHub, hoặc sao chép / lưu ra tệp. (#21)
+- Thông báo "Internal error" có thêm nút Báo lỗi này… để gửi kèm thông tin lỗi. (#21)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.1 (5ee66cb)
+- Packaging lint: let the GitHub Pages deploy bind its environment (ba498b0)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.1...v0.21.2
+
 ## v0.21.1 (2026-12-04)
 
 ### Tính năng và cải tiến
