@@ -57,6 +57,34 @@ pub(super) fn hatch_at(app: &CadApp, w: Vec2, scale: f64) -> Option<Handle> {
     matches!(st.doc.entity(h)?.kind, cadcraft_doc::EntityKind::Hatch(_)).then_some(h)
 }
 
+/// Double-click a block reference to edit it, as in AutoCAD: a reference with attributes to
+/// change opens the Attribute Editor, an xref is edited in place (REFEDIT), any other reference
+/// opens its block in the Block Editor. Nothing happens inside the Block Editor itself. True when
+/// the double-click was used (a refusal, such as an anonymous block, is said on the command line).
+pub(super) fn edit_block_at(app: &mut CadApp, w: Vec2, scale: f64) -> bool {
+    let Ok(st) = app.session.state() else { return false };
+    if st.block_edit.is_some() {
+        return false;
+    }
+    let aperture = app.session.settings.pickbox.max(1.0) * 1.5 / scale.max(1e-12);
+    let Some(h) = cadcraft_engine::select::pick_in(&st.doc, &st.edit_space(), st.viewport_frozen(), w, aperture) else { return false };
+    let Some(cadcraft_doc::EntityKind::Insert(ins)) = st.doc.entity(h).map(|e| &e.kind) else { return false };
+    let xref = st.doc.block(&ins.block).is_some_and(|b| b.xref_path.is_some());
+    let attributes = cadcraft_engine::attributes(&st.doc, h).iter().any(|a| a.editable);
+    app.session.set_selection(vec![h]);
+    if attributes && !xref {
+        app.session.echo("Command: EATTEDIT".to_string());
+        return crate::attedit::open(app, h, None);
+    }
+    let id = if xref { "refedit" } else { "bedit" };
+    app.session.echo(format!("Command: {}", id.to_ascii_uppercase()));
+    // `run` says a refusal on the command line itself.
+    if app.run(id, serde_json::json!({ "handle": h.hex() })).is_ok() {
+        app.session.set_selection(Vec::new());
+    }
+    true
+}
+
 #[cfg(test)]
 mod hatch_pick_tests {
     use cadcraft_engine::Session;
@@ -74,6 +102,53 @@ mod hatch_pick_tests {
         assert_eq!(super::hatch_at(&app, Vec2::new(5.0, 5.0), 10.0).map(|h| h.hex()), Some(hx));
         assert_eq!(super::hatch_at(&app, Vec2::new(25.0, 0.0), 10.0), None, "a line is not a hatch");
         assert_eq!(super::hatch_at(&app, Vec2::new(60.0, 60.0), 10.0), None);
+    }
+
+    /// Double-click the drawing at world point `w`, a frame at a time, as a user does.
+    fn double_click(app: &mut CadApp, w: Vec2) {
+        let _ = app.session.zoom_extents();
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0)));
+        let frame = |app: &mut CadApp, events: Vec<egui::Event>, time: f64| {
+            app.logic(&ctx);
+            let input = egui::RawInput { screen_rect: screen, events, time: Some(time), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| app.ui(ui));
+            out.textures_delta.clear();
+        };
+        frame(app, Vec::new(), 0.0);
+        let at = app.canvas.xf.unwrap().to_screen(w);
+        let button =
+            |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::default() };
+        frame(app, vec![egui::Event::PointerMoved(at)], 0.1);
+        frame(app, vec![button(true), button(false)], 0.2);
+        frame(app, vec![button(true), button(false)], 0.3);
+        frame(app, Vec::new(), 0.4);
+    }
+
+    #[test]
+    fn double_clicking_a_block_reference_opens_its_block_in_the_block_editor() {
+        let mut app = CadApp::new(Session::new(), Services::default());
+        app.session.execute("line", &json!({ "points": [[0, 0], [10, 10]] })).unwrap();
+        let parts: Vec<String> = app.session.doc().unwrap().model.handles().iter().map(|h| h.hex()).collect();
+        app.session.execute("block", &json!({ "name": "B", "base": [0, 0], "handles": parts })).unwrap();
+        app.session.execute("insert", &json!({ "name": "B", "at": [0, 0] })).unwrap();
+        double_click(&mut app, Vec2::new(5.0, 5.0));
+        assert_eq!(app.session.state().unwrap().block_editor(), Some("B"));
+        assert!(app.session.running.is_none(), "{:?}", app.session.running.as_ref().map(|r| r.machine.name()));
+    }
+
+    #[test]
+    fn double_clicking_a_block_reference_with_attributes_opens_the_attribute_editor() {
+        let mut app = CadApp::new(Session::new(), Services::default());
+        app.session.execute("line", &json!({ "points": [[0, 0], [10, 10]] })).unwrap();
+        app.session.execute("attdef", &json!({ "tag": "TAG", "default": "A1", "at": [0, 12], "height": 1.0 })).unwrap();
+        let parts: Vec<String> = app.session.doc().unwrap().model.handles().iter().map(|h| h.hex()).collect();
+        app.session.execute("block", &json!({ "name": "B", "base": [0, 0], "handles": parts })).unwrap();
+        app.session.execute("insert", &json!({ "name": "B", "at": [0, 0] })).unwrap();
+        double_click(&mut app, Vec2::new(5.0, 5.0));
+        assert_eq!(app.ui.dialog.as_deref(), Some("attedit"));
+        assert!(app.session.state().unwrap().block_editor().is_none(), "the Block Editor must stay closed");
     }
 
     #[test]

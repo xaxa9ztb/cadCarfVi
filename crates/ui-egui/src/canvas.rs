@@ -37,7 +37,7 @@ use grips::{click_grip, draw_selection_grips, grip_at, grip_menu, grip_options};
 use list::{AnnoOthers, OnlyList, PrimIndex, draw_anno_others, ensure_list, rebuilt_preview};
 #[cfg(test)]
 use list::{preview_options, prims_of};
-use pick::{edit_text_at, hatch_at, wheel_zoom_points};
+use pick::{edit_block_at, edit_text_at, hatch_at, wheel_zoom_points};
 #[cfg(test)]
 use viewport::viewport_highlight_tolerance;
 use viewport::{HoverPart, VpContent, VpHighlight, draw_vp_content, ensure_vp_content};
@@ -755,6 +755,18 @@ fn handle_double_click(app: &mut CadApp, ctx: DoubleClickContext<'_>) -> Option<
         && let Some(hp) = hover
         && edit_text_at(app, xf.to_world(hp))
     {
+        return None;
+    }
+
+    // Double-click a block reference to edit it (Attribute Editor, REFEDIT or the Block Editor).
+    if inside
+        && double
+        && app.session.running.is_none()
+        && let Some(hp) = hover
+        && edit_block_at(app, xf.to_world(hp), scale)
+    {
+        app.session.pending_window = None;
+        app.canvas.press = None;
         return None;
     }
 
