@@ -5,6 +5,29 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.3 (2026-12-05)
+
+### Tính năng và cải tiến
+
+- Layout hiển thị khổ giấy và vùng in (đường nét đứt) đúng chỗ sẽ được in khi Page Setup chọn Window, Display hoặc Extents, có tính tỉ lệ và căn giữa như bản in, không còn nằm cố định ở gốc tọa độ. (#27)
+- Page Setup Manager có thêm nút "Đơn sắc cho mọi layout" để đặt bảng kiểu in monochrome (.stb hoặc .ctb tùy kiểu in của bản vẽ) cho tất cả layout. (#27)
+- Nhóm Xuất trên thanh công cụ có thêm nút Page Setup Manager, nằm cạnh Xuất PDF. (#27)
+- Sửa: khi rê chuột lên chữ (TEXT, MTEXT), chữ không còn bị nhòe, viền mờ; chữ được tô sáng bằng màu hover, nét liền và sắc nét. (#28)
+
+### Bản web
+
+- Bản web: nút **⬇ Tải bản Windows** nằm ngay sau mục Trợ giúp trên thanh menu, thay vì ở tận cuối thanh. (#26)
+
+### Bản Windows và phát hành
+
+- Bản phát hành CADVie 0.21.3: gom các thay đổi từ bản 0.21.2 (khung giấy đúng vùng in và nút đơn sắc cho mọi layout, nút tải bản Windows ngay sau menu Trợ giúp trên web, chữ sắc nét khi rê chuột lên). (#29)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.2 (f48b83e)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.2...v0.21.3
+
 ## v0.21.2 (2026-12-05)
 
 ### Tính năng và cải tiến
