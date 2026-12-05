@@ -2369,3 +2369,11 @@ menu	Modify	Hiệu chỉnh
 	Could not save the report: {error}	Không lưu được báo cáo: {error}
 	Monochrome for all layouts	Đơn sắc cho mọi layout
 	Use {table} as the plot style table of every layout	Dùng {table} làm bảng kiểu in cho mọi layout
+	Full Ribbon	Ribbon đầy đủ
+	Panel Buttons Only	Chỉ nút nhóm
+	Panel Titles Only	Chỉ tên nhóm
+	Tabs Only	Chỉ thẻ
+	Ribbon State	Kiểu hiển thị Ribbon
+	Close Ribbon	Đóng Ribbon
+	Minimize Ribbon	Thu gọn Ribbon
+	Minimize or Restore Ribbon	Thu gọn hoặc khôi phục Ribbon
