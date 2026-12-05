@@ -2386,3 +2386,21 @@ menu	Modify	Hiệu chỉnh
 	Close Ribbon	Đóng Ribbon
 	Minimize Ribbon	Thu gọn Ribbon
 	Minimize or Restore Ribbon	Thu gọn hoặc khôi phục Ribbon
+	Justify Text	Đổi điểm căn lề chữ
+	Explode Text	Phá chữ thành nét
+	Enclose Text	Đóng khung chữ
+	Enclose Text with Object	Đóng khung chữ bằng đối tượng
+	Number Text	Đánh số chữ
+	Auto Number	Đánh số tự động
+	Select text to align to <first selected>	Chọn chữ làm chuẩn để dóng theo <chữ chọn đầu tiên>
+	Arrange texts in a	Xếp các chữ thành
+	Line texts up by their (a row: Left = bottom, Right = top)	Dóng chữ theo cạnh (khi xếp hàng ngang: Left = đáy, Right = đỉnh)
+	Spacing <spread evenly>	Khoảng cách <chia đều>
+	Enter a justification option	Chọn kiểu căn lề
+	Enter distance offset factor <0.35>	Nhập hệ số khoảng hở <0.35>
+	Enclose text with	Đóng khung chữ bằng
+	Create circles, slots or rectangles of	Kích thước khung
+	Sort selected objects by	Sắp xếp đối tượng đã chọn theo
+	Specify starting number <1>	Nhập số bắt đầu <1>
+	Specify increment <1>	Nhập bước tăng <1>
+	Placement of numbers in text	Vị trí đặt số trong chữ

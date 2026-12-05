@@ -212,6 +212,148 @@ impl Interactive for SelectRun {
     }
 }
 
+/// A question [`SelectAsk`] puts after the selection; its answer becomes the JSON parameter `key`.
+pub enum Ask {
+    /// Keywords, each with the value `key` takes: (keyword as shown, value). Enter takes the first.
+    Choice { key: &'static str, msg: &'static str, options: &'static [(&'static str, &'static str)] },
+    /// A number; Enter leaves `key` out, so the command's default applies.
+    Number { key: &'static str, msg: &'static str },
+    /// Free text; Enter leaves `key` out.
+    Text { key: &'static str, msg: &'static str },
+    /// One object, as its handle; Enter leaves `key` out.
+    Object { key: &'static str, msg: &'static str },
+}
+
+/// "Select objects:", then a few questions, then a JSON command run on `{handles, …answers}`:
+/// the interactive form of commands whose options are plain values.
+pub struct SelectAsk {
+    id: &'static str,
+    name: &'static str,
+    asks: Vec<Ask>,
+    at: usize,
+    sel: SelectPhase,
+    picked: Vec<Handle>,
+    params: serde_json::Map<String, Value>,
+}
+
+impl SelectAsk {
+    pub fn new(id: &'static str, name: &'static str, asks: Vec<Ask>) -> Self {
+        SelectAsk { id, name, asks, at: 0, sel: SelectPhase::default(), picked: Vec::new(), params: serde_json::Map::new() }
+    }
+    /// The next question, or the run once every question has its answer.
+    fn next(&mut self, s: &mut Session) -> Result<Step> {
+        if self.at < self.asks.len() {
+            return Ok(Step::Continue);
+        }
+        let spec = super::find_command(self.id).ok_or_else(|| EngineError::UnknownCommand(self.id.into()))?;
+        let mut p = std::mem::take(&mut self.params);
+        p.insert("handles".into(), json!(self.picked.iter().map(|h| h.hex()).collect::<Vec<_>>()));
+        let r = (spec.run)(s, &Value::Object(p))?;
+        if let Some(m) = r.get("message").and_then(Value::as_str) {
+            s.echo(m.to_string());
+        }
+        s.set_selection(Vec::new());
+        Ok(Step::Done)
+    }
+}
+
+/// The option of `options` that `typed` names: its whole keyword, or the start of exactly one.
+fn choose(options: &'static [(&'static str, &'static str)], typed: &str) -> Option<&'static str> {
+    let t = typed.trim().to_ascii_lowercase();
+    if t.is_empty() {
+        return None;
+    }
+    if let Some((_, v)) = options.iter().find(|(k, _)| k.eq_ignore_ascii_case(&t)) {
+        return Some(v);
+    }
+    let mut starts = options.iter().filter(|(k, _)| k.to_ascii_lowercase().starts_with(&t));
+    match (starts.next(), starts.next()) {
+        (Some((_, v)), None) => Some(v),
+        _ => None,
+    }
+}
+
+impl Interactive for SelectAsk {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn begin(&mut self, s: &mut Session) -> Result<Step> {
+        self.sel = SelectPhase::begin(s);
+        if self.sel.done {
+            self.picked = self.sel.picked.clone();
+            return self.next(s);
+        }
+        Ok(Step::Continue)
+    }
+    fn prompt(&self, _s: &Session) -> Prompt {
+        if !self.sel.done {
+            return self.sel.prompt();
+        }
+        match self.asks.get(self.at) {
+            Some(Ask::Choice { msg, options, .. }) => {
+                let kws: Vec<&str> = options.iter().map(|(k, _)| *k).collect();
+                let p = Prompt::new(*msg, super::curves::KW).kw(&kws);
+                match options.first() {
+                    Some((k, _)) => p.default(*k),
+                    None => p,
+                }
+            }
+            Some(Ask::Number { msg, .. }) => Prompt::new(*msg, Accept::NUMBER),
+            Some(Ask::Text { msg, .. }) => Prompt::new(*msg, Accept::TEXT),
+            Some(Ask::Object { msg, .. }) => Prompt::new(*msg, Accept::SELECT),
+            None => Prompt::new("", super::curves::KW),
+        }
+    }
+    fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
+        if !self.sel.done {
+            return match self.sel.feed(s, &i)? {
+                SelOutcome::More => Ok(Step::Continue),
+                SelOutcome::Empty => Ok(Step::Done),
+                SelOutcome::Done(hs) => {
+                    self.picked = hs;
+                    self.next(s)
+                }
+            };
+        }
+        let Some(ask) = self.asks.get(self.at) else { return self.next(s) };
+        let answer: Option<Value> = match (ask, &i) {
+            (Ask::Choice { options, .. }, Input::Enter) => options.first().map(|(_, v)| json!(v)),
+            (Ask::Choice { options, .. }, Input::Keyword(t) | Input::Text(t)) => match choose(options, t) {
+                Some(v) => Some(json!(v)),
+                None => {
+                    s.echo("Invalid option keyword.");
+                    return Ok(Step::Continue);
+                }
+            },
+            (Ask::Number { .. }, Input::Text(t)) => match number(t) {
+                Some(n) => Some(json!(n)),
+                None => {
+                    s.echo("Requires a number.");
+                    return Ok(Step::Continue);
+                }
+            },
+            (Ask::Text { .. }, Input::Text(t)) => Some(json!(t)),
+            (Ask::Object { .. }, Input::Pick(hs)) => match hs.first() {
+                Some(h) => Some(json!(h.hex())),
+                None => {
+                    s.echo("0 found");
+                    return Ok(Step::Continue);
+                }
+            },
+            (_, Input::Enter) => None,
+            _ => return Ok(Step::Continue),
+        };
+        let key = match ask {
+            Ask::Choice { key, .. } | Ask::Number { key, .. } | Ask::Text { key, .. } | Ask::Object { key, .. } => *key,
+        };
+        if let Some(v) = answer {
+            self.params.insert(key.into(), v);
+        }
+        self.at += 1;
+        self.next(s)
+    }
+}
+
 /// Parse a number from text input.
 pub fn number(t: &str) -> Option<f64> {
     crate::units::parse_distance(t)
