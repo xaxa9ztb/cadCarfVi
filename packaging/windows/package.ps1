@@ -8,8 +8,9 @@
     CADVie-<version>-windows-<arch>-portable.zip   cadcraft.exe + cadcraft-cli.exe
 
   The files carry the fork's name, CADVie; the executables inside keep their cadcraft names (the
-  update check and existing shortcuts find them by those). Copies installed before 0.21.4 only
-  recognise cadcraft-* release files: windows-portable.yml also uploads copies under those names.
+  update check and existing shortcuts find them by those).
+  Copies installed before 0.21.4 only recognise cadcraft-* release files; 0.21.4 was the last
+  release to carry such copies (decided 2026-12-05).
 
   The binaries link the C runtime statically (+crt-static), so neither the MSI nor the portable
   zip needs the Visual C++ redistributable. Signing is delegated to sign.ps1 (skipped with a
