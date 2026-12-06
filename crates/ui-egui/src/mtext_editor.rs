@@ -220,14 +220,14 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
             text_box(ui, &mut st, base_h, font_px, width, fixed, ink);
         });
     });
-    let outside = ctx.input(|i| {
-        i.pointer.primary_pressed()
-            && i.pointer.interact_pos().is_some_and(|p| {
-                rect.contains(p)
-                    && !boxed.response.rect.contains(p)
-                    && !tools_rect.contains(p)
-                    && ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background)
-            })
+    // The press is read first and the layer looked up after: `layer_id_at` takes the context's
+    // lock, which `ctx.input` already holds, so calling it inside froze the app (#57).
+    let pressed_at = ctx.input(|i| i.pointer.interact_pos().filter(|_| i.pointer.primary_pressed()));
+    let outside = pressed_at.is_some_and(|p| {
+        rect.contains(p)
+            && !boxed.response.rect.contains(p)
+            && !tools_rect.contains(p)
+            && ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background)
     });
     if crate::framework::escape_pressed(ctx) {
         done = Done::Cancel;
