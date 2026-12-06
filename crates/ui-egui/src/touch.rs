@@ -16,6 +16,11 @@
 //!   and each frame has less to draw. Window ▸ Ribbon, Tool Sets and the palettes open them
 //!   again, and that choice is kept.
 //!
+//! - **A phone layout** ([`phone`]): when the window's shorter side is under [`PHONE`] points,
+//!   the tool column lies along the bottom of the window in portrait (a phone's width is the
+//!   drawing's), the ViewCube is left out (two fingers pan and zoom), the menu bar scrolls
+//!   sideways and the touch bar's buttons narrow to fit.
+//!
 //! [`TouchPref::Auto`], the default, turns touch mode on once the screen reports a touch (or the
 //! host knows the main pointer is a finger, as a browser does through `(pointer: coarse)`);
 //! View ▸ Accessibility ▸ Touch Mode turns it on or off for good.
@@ -297,6 +302,26 @@ impl CadApp {
     }
 }
 
+/// The shorter side, in points, below which a touch screen is laid out as a phone's ([`phone`]).
+/// A phone held either way is under it (about 330 points at the touch scale); a tablet is over.
+pub const PHONE: f32 = 500.0;
+
+/// Whether a window of `size` points is a phone's ([`PHONE`]).
+pub fn phone_size(size: egui::Vec2) -> bool {
+    size.x.min(size.y) < PHONE
+}
+
+/// Whether the window is laid out as a phone's: touch mode on a small screen ([`PHONE`]).
+pub fn phone(app: &CadApp, ctx: &egui::Context) -> bool {
+    app.touch_mode() && phone_size(ctx.content_rect().size())
+}
+
+/// Whether the tool column lies along the bottom: a phone held upright, where width is short.
+fn tools_at_bottom(app: &CadApp, ctx: &egui::Context) -> bool {
+    let size = ctx.content_rect().size();
+    phone(app, ctx) && size.x < size.y
+}
+
 /// The tool column of the compact layout, in groups: files, drawing, editing, then measuring and
 /// viewing. (icon, command, label)
 pub const TOOLS: &[&[(crate::icons::Icon, &str, &str)]] = {
@@ -341,39 +366,50 @@ pub fn compact_layout(app: &mut CadApp) {
 }
 
 /// The compact layout's column of common tools at the left of the window, in touch mode while
-/// Tool Sets is closed.
+/// Tool Sets is closed; on a phone held upright, a row along the bottom that scrolls sideways.
 pub fn tool_strip(app: &mut CadApp, ui: &mut egui::Ui) {
     const BUTTON: f32 = 40.0;
     let t = crate::theme::Tokens::get();
+    let frame = egui::Frame::NONE.fill(t.chrome).inner_margin(6.0);
     let mut chosen = None;
-    egui::Panel::left("cc_touch_tools").exact_size(BUTTON + 12.0).resizable(false).frame(egui::Frame::NONE.fill(t.chrome).inner_margin(6.0)).show(
-        ui,
-        |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for (i, group) in TOOLS.iter().enumerate() {
-                        if i > 0 {
-                            ui.separator();
-                        }
-                        for &(icon, id, label) in *group {
-                            if crate::icons::button(ui, icon, BUTTON, label, false).clicked() {
-                                chosen = Some(id);
-                            }
-                        }
-                    }
+    let mut tools = |ui: &mut egui::Ui| {
+        for (i, group) in TOOLS.iter().enumerate() {
+            if i > 0 {
+                ui.separator();
+            }
+            for &(icon, id, label) in *group {
+                if crate::icons::button(ui, icon, BUTTON, label, false).clicked() {
+                    chosen = Some(id);
+                }
+            }
+        }
+    };
+    let hidden = egui::scroll_area::ScrollBarVisibility::AlwaysHidden;
+    if tools_at_bottom(app, ui.ctx()) {
+        egui::Panel::bottom("cc_touch_tools_row").exact_size(BUTTON + 12.0).resizable(false).frame(frame).show(ui, |ui| {
+            egui::ScrollArea::horizontal().auto_shrink([false, false]).scroll_bar_visibility(hidden).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    tools(ui);
                 });
-        },
-    );
+            });
+        });
+    } else {
+        egui::Panel::left("cc_touch_tools").exact_size(BUTTON + 12.0).resizable(false).frame(frame).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(hidden).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                tools(ui);
+            });
+        });
+    }
     if let Some(id) = chosen {
         app.start(id);
     }
 }
 
 /// The touch bar: Enter, Esc, Undo and Object Snap as large buttons along the bottom of the
-/// drawing `rect`, shown in touch mode only.
+/// drawing `rect`, shown in touch mode only. On a narrow drawing (a phone) the buttons narrow so
+/// the four still fit.
 pub fn bar(app: &mut CadApp, ui: &mut egui::Ui, rect: egui::Rect) {
     if !app.touch_mode() {
         return;
@@ -384,9 +420,10 @@ pub fn bar(app: &mut CadApp, ui: &mut egui::Ui, rect: egui::Rect) {
         let s = &app.session.settings;
         s.osmode & mode::OFF == 0 && s.osmode != 0
     };
-    let size = egui::vec2(64.0, 44.0);
     let gap = 6.0;
     let count = 4.0;
+    let fit = (rect.width() - 16.0 - 12.0 - (count - 1.0) * gap) / count;
+    let size = egui::vec2(fit.clamp(44.0, 64.0), 44.0);
     let width = count * size.x + (count - 1.0) * gap + 12.0;
     let height = size.y + 12.0;
     let at = egui::pos2(rect.center().x - width / 2.0, rect.bottom() - height - 40.0);
