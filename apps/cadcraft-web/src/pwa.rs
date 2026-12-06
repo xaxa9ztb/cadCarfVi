@@ -40,3 +40,42 @@ pub fn register(embedded: bool) {
 pub fn coarse_pointer() -> bool {
     web_sys::window().and_then(|w| w.match_media("(pointer: coarse)").ok().flatten()).is_some_and(|q| q.matches())
 }
+
+/// Keep the app in the part of the page that can be seen: an on-screen keyboard covers the bottom
+/// of the window, where the command line is. Android's browsers shrink the page for it
+/// (`interactive-widget=resizes-content` in `index.html`); Safari on iPadOS and iOS only shrinks
+/// the visual viewport, so the canvas follows it here (its height and its top, as Safari may
+/// also scroll the page to show the focused text field). A host page lays out its own canvas.
+pub fn follow_visible_area(embedded: bool, canvas: &web_sys::HtmlCanvasElement) {
+    if embedded {
+        return;
+    }
+    let Some(window) = web_sys::window() else { return };
+    let Ok(viewport) = js_sys::Reflect::get(&window, &"visualViewport".into()) else { return };
+    let Ok(target) = viewport.clone().dyn_into::<web_sys::EventTarget>() else { return };
+    let canvas = canvas.clone();
+    let fit = move || {
+        let number = |name: &str| js_sys::Reflect::get(&viewport, &name.into()).ok().and_then(|v| v.as_f64()).filter(|v| v.is_finite());
+        let (Some(height), Some(top)) = (number("height"), number("offsetTop")) else { return };
+        let full = window.inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(height);
+        let style = canvas.style();
+        // The whole window again (no keyboard): back to the stylesheet's layout.
+        let result = if height >= full - 1.0 && top <= 0.0 {
+            style.remove_property("height").and(style.remove_property("top")).and(style.remove_property("bottom")).map(|_| ())
+        } else {
+            style
+                .set_property("height", &format!("{height}px"))
+                .and(style.set_property("top", &format!("{top}px")))
+                .and(style.set_property("bottom", "auto"))
+        };
+        if let Err(e) = result {
+            log::warn!("the drawing area could not follow the on-screen keyboard: {e:?}");
+        }
+    };
+    let fit = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(fit).into_js_value();
+    for event in ["resize", "scroll"] {
+        if let Err(e) = target.add_event_listener_with_callback(event, fit.unchecked_ref()) {
+            log::warn!("the drawing area will not follow the on-screen keyboard: {e:?}");
+        }
+    }
+}

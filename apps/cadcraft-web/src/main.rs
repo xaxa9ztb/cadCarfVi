@@ -202,6 +202,7 @@ mod web {
             None => cadcraft_engine::cmd::file::set_deliver(crate::browser_files::deliver),
         }
         crate::pwa::register(bridge.is_some());
+        crate::pwa::follow_visible_area(bridge.is_some(), &canvas);
         let app_bridge = bridge.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
