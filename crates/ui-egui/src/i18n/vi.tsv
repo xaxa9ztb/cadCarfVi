@@ -2453,3 +2453,5 @@ menu	Modify	Hiệu chỉnh
 	Download Page	Trang tải về
 	CADVie updated to {version}.	CADVie đã được cập nhật lên {version}.
 	The update could not be installed. This copy was not changed.	Không cài được bản cập nhật. Bản đang dùng không bị thay đổi.
+	Choose files...	Chọn file...
+	Tap Choose files to pick a drawing (DWG, DXF, PDF) or the fonts it uses.	Chạm Chọn file để chọn bản vẽ (DWG, DXF, PDF) hoặc các phông chữ bản vẽ dùng.
