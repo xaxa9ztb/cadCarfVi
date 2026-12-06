@@ -48,6 +48,11 @@ pub struct CmdLine {
     ime_generation: u64,
     /// Whether the command line published an IME context last frame.
     ime_on: bool,
+    /// In touch mode, the command line was tapped: it asks for the on-screen keyboard (an IME
+    /// context) at every prompt until a press elsewhere. A tablet or phone shows its keyboard only
+    /// for a focused text field, and the command line otherwise publishes one only while a
+    /// prompt collects text, so there was no way to type a command without a hardware keyboard.
+    pub soft_keyboard: bool,
 }
 
 /// The most history lines the command line shows above its bar.
@@ -376,7 +381,7 @@ pub fn keyboard(app: &mut CadApp, ctx: &egui::Context) {
     app.cmd.watch_selection(&selection);
     let mac = ctx.os() == egui::os::OperatingSystem::Mac;
     let text_prompt = app.session.current_prompt().is_some_and(|p| p.accept.text && !p.accept.point && !p.accept.number);
-    if text_prompt {
+    if text_prompt || app.cmd.soft_keyboard {
         enable_ime(app, ctx);
     } else {
         // No prompt is collecting text: a composition left over from one cannot belong here.
@@ -812,6 +817,20 @@ fn history(app: &mut CadApp, ui: &mut egui::Ui, canvas: Rect, bar: Rect) {
     if resp.clicked() && resp.interact_pointer_pos().is_some_and(on_toggle) {
         let _ = app.run("ui.toggle.history", serde_json::json!({}));
     }
+    // A finger on the command line asks for the on-screen keyboard as it presses, in this very
+    // pass: a browser shows the keyboard only while handling the tap itself, and egui reports the
+    // click a pass later (outside it).
+    if app.touch_mode()
+        && ui.input(|i| i.pointer.primary_pressed())
+        && ui.input(|i| i.pointer.press_origin()).is_some_and(|o| z.all.contains(o) && !on_toggle(o) && !on_grip(o))
+    {
+        app.cmd.soft_keyboard = true;
+        enable_ime(app, ui.ctx());
+    }
+    // A press anywhere else puts the keyboard away (a point picked on the drawing, a tool...).
+    if app.cmd.soft_keyboard && ui.input(|i| i.pointer.primary_pressed() && i.pointer.press_origin().is_some_and(|p| !z.all.contains(p))) {
+        app.cmd.soft_keyboard = false;
+    }
     crate::shortcut_menus::attach(app, &resp, crate::shortcut_menus::command_line_entries);
     if let Some(r) = zones(app, canvas, bar).window {
         history_window(app, ui, r);
@@ -877,6 +896,68 @@ mod tests {
 
     fn press(app: &mut CadApp, ctx: &egui::Context, at: Pos2, pressed: bool) {
         frame(app, ctx, vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::default() }]);
+    }
+
+    /// On a tablet or phone a tap on the command line brings up the on-screen keyboard at the
+    /// plain Command: prompt (an IME context, which the browser turns into a focused text field)
+    /// in the frame the finger lifts, the one the browser handles the tap in; a tap on the drawing
+    /// puts it away. With a mouse and keyboard nothing changes.
+    #[test]
+    fn a_tap_on_the_command_line_asks_for_the_on_screen_keyboard_in_touch_mode() {
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let mut t = 0.0;
+        // A frame as the web runner makes it: touch input translated first.
+        let mut run = |app: &mut CadApp, events: Vec<Event>| {
+            t += 1.0 / 60.0;
+            let mut raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(834.0, 1194.0))), events, time: Some(t), ..Default::default() };
+            app.raw_input_hook(&ctx, &mut raw);
+            let mut out = ctx.run_ui(raw, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+            out.platform_output.ime.is_some()
+        };
+        let mut id = 0;
+        let mut tap = |app: &mut CadApp, run: &mut dyn FnMut(&mut CadApp, Vec<Event>) -> bool, at: Pos2, finger: bool| {
+            id += 1;
+            let touch = |phase| Event::Touch { device_id: egui::TouchDeviceId(1), id: egui::TouchId(id), phase, pos: at, force: None };
+            let press = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+            if finger {
+                // As a browser sends a tap: pointerdown, touchstart and pointerup (the runner runs
+                // the app on pointerdown and pointerup), then touchend.
+                run(app, vec![press(true)]);
+                // The keyboard must be asked for here, while the browser handles the tap.
+                let lifted = run(app, vec![press(true), touch(egui::TouchPhase::Start), press(false)]);
+                run(app, vec![press(false), Event::PointerGone, touch(egui::TouchPhase::End)]);
+                lifted
+            } else {
+                run(app, vec![Event::PointerMoved(at), press(true)]);
+                run(app, vec![press(false)])
+            }
+        };
+        for finger in [true, false] {
+            let mut app = CadApp::new(Session::new(), crate::Services::default());
+            // Touch mode comes on with the first touch, as in a browser on a tablet.
+            if finger {
+                tap(&mut app, &mut run, pos2(400.0, 500.0), true);
+            }
+            for _ in 0..5 {
+                run(&mut app, Vec::new());
+            }
+            assert_eq!(app.touch_mode(), finger);
+            let (bar, _) = app.cmd.ime_rect.expect("the command line is shown");
+            let lifted = tap(&mut app, &mut run, bar.center(), finger);
+            assert_eq!(lifted, finger, "the lift's own frame asks for the keyboard (touch: {finger})");
+            assert_eq!(run(&mut app, Vec::new()), finger, "it stays up for typing (touch: {finger})");
+            if finger {
+                run(&mut app, vec![Event::Text("li".into())]);
+                assert_eq!(app.cmd.buffer, "li", "typing reaches the command line");
+                tap(&mut app, &mut run, pos2(bar.center().x, bar.top() - 300.0), true);
+                assert!(!run(&mut app, Vec::new()), "a tap on the drawing puts the keyboard away");
+            }
+        }
     }
 
     /// A Greek-layout prefix completes like its Latin keys; a prefix in another script is matched
