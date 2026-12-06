@@ -5,6 +5,24 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.9 (2026-12-06)
+
+### Tính năng và cải tiến
+
+- Sửa lỗi treo ứng dụng khi tạo hoặc sửa MTEXT (ở model lẫn layout): bấm chuột ra ngoài ô sửa chữ giờ giữ chữ và đóng ô bình thường. (#58)
+- Ô sửa chữ MTEXT hiện căn lề (giữa, phải) đúng như trên bản vẽ ngay khi đang sửa. (#58)
+- Chữ có chiều cao nhỏ (hoặc khi thu nhỏ bản vẽ) vẫn hiện đủ lớn để đọc trong ô sửa; trên bản vẽ chữ giữ đúng chiều cao. (#58)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.9: ô sửa chữ không còn treo khi bấm ra ngoài, căn lề khớp bản vẽ, chữ nhỏ vẫn dễ đọc. (#59)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.8 (9dcc37f)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.8...v0.21.9
+
 ## v0.21.8 (2026-12-06)
 
 ### Tính năng và cải tiến
