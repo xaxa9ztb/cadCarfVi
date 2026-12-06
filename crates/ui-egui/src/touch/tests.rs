@@ -247,3 +247,12 @@ fn the_tool_column_offers_its_tools() {
     }
     assert!(!harness.state().ui.show_ribbon);
 }
+
+/// A phone is laid out as one held either way; a tablet keeps the tablet layout.
+#[test]
+fn a_phone_is_told_from_a_tablet() {
+    let phone = egui::vec2(330.0, 700.0);
+    let tablet = egui::vec2(667.0, 950.0);
+    assert!(phone_size(phone) && phone_size(egui::vec2(phone.y, phone.x)));
+    assert!(!phone_size(tablet) && !phone_size(egui::vec2(tablet.y, tablet.x)));
+}

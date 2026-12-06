@@ -669,7 +669,8 @@ fn paint_pointer_overlay(frame: &mut CanvasPaint<'_>, paper_rect: Option<Rect>, 
             crate::viewcube::ucs_icon(app, ui, rect, &place);
         }
     }
-    if app.ui.show_viewcube && sheet.is_none() {
+    // On a phone the ViewCube would cover much of the drawing; two fingers pan and zoom instead.
+    if app.ui.show_viewcube && sheet.is_none() && !crate::touch::phone(app, ui.ctx()) {
         draw_viewcube(app, ui, rect);
     }
     viewport_label(painter, rect);
