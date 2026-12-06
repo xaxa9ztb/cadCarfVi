@@ -21,6 +21,9 @@ use web_sys::js_sys;
 
 /// The hidden file input (one at a time; a cancelled pick leaves it until the next one).
 const INPUT_ID: &str = "cadcraft_open_input";
+/// The panel with a "Choose files..." button, where the browser would not show its picker from
+/// the app's own click ([`picker_needs_a_tap`]).
+const OVERLAY_ID: &str = "cadcraft_open_overlay";
 /// What the picker offers: the formats OPEN reads, and the fonts drawings name.
 pub const ACCEPT: &str = ".dxf,.dwg,.pdf,.shx,.ttf,.otf,.ttc";
 /// What Format ▸ Load Fonts... offers.
@@ -94,11 +97,23 @@ impl Inbox {
             .dyn_into::<web_sys::HtmlInputElement>()
             .map_err(|_| "could not create a file input".to_string())?;
         input.set_type("file");
-        input.set_accept(accept);
+        // Phone and tablet pickers filter by file type, not by extension: iPadOS and iOS grey out
+        // every file whose type they don't know (a drawing's .dwg and .dxf among them), and
+        // Android's pickers can too. There the picker offers all files (#60); OPEN reports a file
+        // it can't read.
+        if !is_ios() && !is_android() {
+            input.set_accept(accept);
+        }
         // A drawing and the fonts it uses can be chosen together.
         input.set_multiple(true);
         input.set_id(INPUT_ID);
-        input.set_attribute("style", "display:none").map_err(js_error)?;
+        if let Some(old) = document.get_element_by_id(OVERLAY_ID) {
+            old.remove();
+        }
+        let tap = picker_needs_a_tap();
+        if !tap {
+            input.set_attribute("style", "display:none").map_err(js_error)?;
+        }
         let (inbox, chosen) = (self.clone(), input.clone());
         // Called once, when files were chosen (browsers don't fire `change` on cancel).
         let on_change = wasm_bindgen::closure::Closure::once_into_js(move || {
@@ -114,8 +129,12 @@ impl Inbox {
                 }
             }
             chosen.remove();
+            remove_overlay();
         });
         input.set_onchange(Some(on_change.unchecked_ref()));
+        if tap {
+            return show_overlay(&document, &body, &input);
+        }
         body.append_child(&input).map_err(js_error)?;
         input.click();
         Ok(())
@@ -252,6 +271,106 @@ fn register_font(name: &str, bytes: Vec<u8>) -> Result<(), String> {
     }
     // The faces checked above are gone, so the bytes are this function's alone again.
     cadcraft_fonts::ttf::register(name, std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|shared| shared.as_ref().clone()));
+    Ok(())
+}
+
+/// Whether the page runs on an iPad, iPhone or iPod. iPadOS names itself a Mac, one with a touch
+/// screen.
+fn is_ios() -> bool {
+    let Some(navigator) = web_sys::window().map(|w| w.navigator()) else { return false };
+    let agent = navigator.user_agent().unwrap_or_default();
+    ["iPad", "iPhone", "iPod"].iter().any(|d| agent.contains(d)) || (agent.contains("Macintosh") && navigator.max_touch_points() > 1)
+}
+
+/// Whether the page runs on Android (a phone, a tablet, or a Chromebook's Android browser).
+fn is_android() -> bool {
+    web_sys::window().and_then(|w| w.navigator().user_agent().ok()).is_some_and(|a| a.contains("Android"))
+}
+
+/// Whether the file picker must be opened by a tap on a real page button. A browser shows it only
+/// while handling the user's click, and the app acts on a click a frame later: Safari on iPadOS
+/// and iOS (every browser there) then ignores the request without a word (#60), as others do when
+/// the click is too long ago or the command came from a script.
+fn picker_needs_a_tap() -> bool {
+    is_ios() || user_activation() == Some(false)
+}
+
+/// `navigator.userActivation.isActive`: whether a click is recent enough for the page to open a
+/// picker; `None` where the browser doesn't say.
+fn user_activation() -> Option<bool> {
+    let navigator = web_sys::window()?.navigator();
+    let activation = js_sys::Reflect::get(&navigator, &"userActivation".into()).ok().filter(|v| v.is_object())?;
+    js_sys::Reflect::get(&activation, &"isActive".into()).ok()?.as_bool()
+}
+
+fn remove_overlay() {
+    if let Some(old) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(OVERLAY_ID)) {
+        old.remove();
+    }
+}
+
+/// CSS `rgb()` of a theme colour.
+fn css(c: egui::Color32) -> String {
+    format!("rgb({},{},{})", c.r(), c.g(), c.b())
+}
+
+/// A panel over the app with a "Choose files..." button that is the file `input` itself (under
+/// its label), so the tap that opens the picker is the user's own; Cancel or a tap beside the
+/// panel closes it.
+fn show_overlay(document: &web_sys::Document, body: &web_sys::HtmlElement, input: &web_sys::HtmlInputElement) -> Result<(), String> {
+    let t = cadcraft_ui_egui::theme::Tokens::get();
+    let element = |tag: &str, style: &str| -> Result<web_sys::HtmlElement, String> {
+        let e = document.create_element(tag).map_err(js_error)?.dyn_into::<web_sys::HtmlElement>().map_err(|_| format!("could not create a {tag}"))?;
+        e.set_attribute("style", style).map_err(js_error)?;
+        Ok(e)
+    };
+    let backdrop = element("div", "position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45)")?;
+    backdrop.set_id(OVERLAY_ID);
+    let panel = element(
+        "div",
+        &format!(
+            "background:{};color:{};border:1px solid {};border-radius:8px;padding:20px 24px;max-width:min(420px,90vw);font:15px system-ui,sans-serif;display:flex;flex-direction:column;gap:14px",
+            css(t.panel),
+            css(t.text),
+            css(t.border)
+        ),
+    )?;
+    let title = cadcraft_ui_egui::tl!("Open");
+    panel.set_attribute("role", "dialog").map_err(js_error)?;
+    panel.set_attribute("aria-modal", "true").map_err(js_error)?;
+    panel.set_attribute("aria-label", title).map_err(js_error)?;
+    let heading = element("div", "font-weight:600;font-size:17px")?;
+    heading.set_text_content(Some(title));
+    let hint = element("div", &format!("color:{}", css(t.text_dim)))?;
+    hint.set_text_content(Some(cadcraft_ui_egui::tl!("Tap Choose files to pick a drawing (DWG, DXF, PDF) or the fonts it uses.")));
+    let buttons = element("div", "display:flex;gap:10px;justify-content:flex-end")?;
+    let button = format!("padding:10px 18px;border-radius:6px;font:inherit;cursor:pointer;border:1px solid {};", css(t.border));
+    // The input is laid over its label, invisible: a tap or Enter on it opens the picker.
+    let choose = element("label", &format!("{button}position:relative;overflow:hidden;background:{};color:{};border-color:{}", css(t.accent), css(t.text), css(t.accent)))?;
+    choose.set_text_content(Some(cadcraft_ui_egui::tl!("Choose files...")));
+    input.set_attribute("style", "position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer").map_err(js_error)?;
+    input.set_attribute("aria-label", cadcraft_ui_egui::tl!("Choose files...")).map_err(js_error)?;
+    choose.append_child(input).map_err(js_error)?;
+    let cancel = element("button", &format!("{button}background:{};color:{}", css(t.control), css(t.text)))?;
+    cancel.set_text_content(Some(cadcraft_ui_egui::tl!("Cancel")));
+    let close = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(remove_overlay).into_js_value();
+    cancel.set_onclick(Some(close.unchecked_ref()));
+    // A tap beside the panel closes it too (one on the panel reaches the backdrop as well).
+    let beside = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(|e: web_sys::Event| {
+        if e.target().is_some_and(|t| t.dyn_ref::<web_sys::Element>().is_some_and(|el| el.id() == OVERLAY_ID)) {
+            remove_overlay();
+        }
+    })
+    .into_js_value();
+    backdrop.set_onclick(Some(beside.unchecked_ref()));
+    buttons.append_child(&cancel).map_err(js_error)?;
+    buttons.append_child(&choose).map_err(js_error)?;
+    panel.append_child(&heading).map_err(js_error)?;
+    panel.append_child(&hint).map_err(js_error)?;
+    panel.append_child(&buttons).map_err(js_error)?;
+    backdrop.append_child(&panel).map_err(js_error)?;
+    body.append_child(&backdrop).map_err(js_error)?;
+    let _ = input.focus();
     Ok(())
 }
 
