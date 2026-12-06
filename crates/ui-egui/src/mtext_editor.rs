@@ -29,6 +29,10 @@ use crate::theme::Tokens;
 /// follow the text's own size on screen (in [`STEPS`] steps per octave). Below the smallest a text
 /// would be unreadable to edit; above the largest its glyphs take too much of egui's font atlas.
 const MIN_PX: f32 = 10.0;
+/// The smallest size of a text's own letters in the box, in points: a text drawn smaller than this
+/// on screen (a small height or a far zoom) is edited at this size, so it stays easy to read. The
+/// drawing keeps the text's real height.
+const READABLE_PX: f32 = 16.0;
 const MAX_PX: f32 = 96.0;
 /// Font sizes per doubling: the letters are within 9% of the text's size on screen.
 const STEPS: f32 = 4.0;
@@ -98,6 +102,8 @@ struct State {
     pending: Option<Done>,
     /// The pass in which the ribbon last drew the tools: in that pass the box shows none.
     hosted: u64,
+    /// The text's justification (1-9): lines with no alignment of their own follow its column.
+    attach: u8,
     /// Selection (characters) of the last frame, for toolbar actions of this one.
     sel: (usize, usize),
     /// A caret position to set on the text box in the next frame (after a toolbar insertion).
@@ -159,6 +165,7 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
             strip: 0.0,
             pending: None,
             hosted: u64::MAX,
+            attach: 1,
             sel: (0, 0),
             caret,
             focused: false,
@@ -167,7 +174,11 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
     });
     // A click outside counts from the frame after the box opened (not the click that opened it).
     let armed = st.focused;
+    st.attach = mt.attach;
     let base_h = if mt.height > 0.0 && mt.height.is_finite() { mt.height } else { 0.2 };
+    // A text too small on screen to read is edited enlarged: the box, its wrapping width and the
+    // ruler grow with the letters, so lines break where they do in the drawing.
+    let scale = scale.max(f64::from(READABLE_PX * CAP_EM) / base_h);
     let font_px = font_size(base_h, scale);
     // Points per text height, for the ruler: the capitals' height on screen.
     let px = font_px * CAP_EM;
@@ -220,14 +231,14 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
             text_box(ui, &mut st, base_h, font_px, width, fixed, ink);
         });
     });
-    let outside = ctx.input(|i| {
-        i.pointer.primary_pressed()
-            && i.pointer.interact_pos().is_some_and(|p| {
-                rect.contains(p)
-                    && !boxed.response.rect.contains(p)
-                    && !tools_rect.contains(p)
-                    && ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background)
-            })
+    // The press is read first and the layer looked up after: `layer_id_at` takes the context's
+    // lock, which `ctx.input` already holds, so calling it inside froze the app (#57).
+    let pressed_at = ctx.input(|i| i.pointer.interact_pos().filter(|_| i.pointer.primary_pressed()));
+    let outside = pressed_at.is_some_and(|p| {
+        rect.contains(p)
+            && !boxed.response.rect.contains(p)
+            && !tools_rect.contains(p)
+            && ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background)
     });
     if crate::framework::escape_pressed(ctx) {
         done = Done::Cancel;
@@ -265,7 +276,7 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
 /// The editor's font size for a text `height` drawing units tall at `scale` points per unit: its
 /// capitals are as tall on screen as the drawn text's.
 pub(crate) fn font_size(height: f64, scale: f64) -> f32 {
-    stepped((height * scale) as f32 / CAP_EM)
+    stepped(((height * scale) as f32 / CAP_EM).max(READABLE_PX))
 }
 
 /// `px` on the editor's size steps: the nearest of [`STEPS`] sizes per octave, within
@@ -690,6 +701,7 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
         s.store(ui.ctx(), id);
     }
     let fmt = st.fmt.clone();
+    let attach = st.attach;
     let default_color = ink;
     let mut layouter = move |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| -> Arc<egui::Galley> {
         let mut job = LayoutJob::default();
@@ -731,7 +743,8 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
         if let Some(p) = &cur {
             flush(&mut job, &mut run, p);
         }
-        ui.fonts_mut(|f| f.layout_job(job))
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        align_rows(galley, &fmt, attach, if fixed { wrap } else { f32::INFINITY })
     };
     let mut buf = st.fmt.text().to_string();
     let out = egui::TextEdit::multiline(&mut buf)
@@ -778,6 +791,45 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
     }
 }
 
+/// `galley` with each line placed as the drawing places it: by its paragraph's alignment, or
+/// with none set by the column of the text's justification `attach` (left, centre or right), within
+/// `width` (the widest line where it is not finite). Justified lines stay left aligned.
+fn align_rows(galley: Arc<egui::Galley>, fmt: &Formatted, attach: u8, width: f32) -> Arc<egui::Galley> {
+    let width = if width.is_finite() { width } else { galley.rows.iter().map(|r| r.row.size.x).fold(0.0, f32::max) };
+    let by_attach = [ParaAlign::Left, ParaAlign::Center, ParaAlign::Right][usize::from((attach.clamp(1, 9) - 1) % 3)];
+    let mut para = 0;
+    let shifts: Vec<f32> = galley
+        .rows
+        .iter()
+        .map(|r| {
+            let align = match fmt.para(para).align {
+                ParaAlign::Default => by_attach,
+                a => a,
+            };
+            if r.ends_with_newline {
+                para += 1;
+            }
+            let free = (width - r.row.size.x).max(0.0);
+            match align {
+                ParaAlign::Center if !r.row.rtl_paragraph => (free / 2.0).round(),
+                ParaAlign::Right if !r.row.rtl_paragraph => free.round(),
+                _ => 0.0,
+            }
+        })
+        .collect();
+    if shifts.iter().all(|d| *d == 0.0) {
+        return galley;
+    }
+    let mut g = (*galley).clone();
+    for (row, dx) in g.rows.iter_mut().zip(shifts) {
+        row.pos.x += dx;
+    }
+    let rows = g.rows.iter().fold(g.rect, |acc, r| acc.union(r.rect()));
+    g.rect = rows;
+    g.mesh_bounds = g.mesh_bounds.union(rows);
+    Arc::new(g)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -799,6 +851,7 @@ mod tests {
             strip: 0.0,
             pending: None,
             hosted: u64::MAX,
+            attach: 1,
             sel: (0, 0),
             caret: None,
             focused: false,
@@ -832,6 +885,7 @@ mod tests {
             strip: 0.0,
             pending: None,
             hosted: u64::MAX,
+            attach: 1,
             sel: (0, 0),
             caret: None,
             focused: false,
@@ -863,6 +917,7 @@ mod tests {
             strip: 0.0,
             pending: None,
             hosted: u64::MAX,
+            attach: 1,
             sel: (0, 0),
             caret: None,
             focused: false,
@@ -1019,6 +1074,67 @@ mod tests {
         assert!(!strip.intersects(near), "the tools are apart from the box: {strip:?} {near:?}");
         let (far, _, _) = boxed(&mut app, 10.0);
         assert!(near.height() > far.height() && near.width() > far.width(), "zooming in grows the box: {near:?} {far:?}");
+    }
+
+    /// Lines in the box sit as the drawing places them: a centred paragraph is centred in the box,
+    /// and lines with no alignment of their own follow the text's justification (#57 follow-up:
+    /// centring showed only once the editor closed).
+    #[test]
+    fn lines_are_aligned_in_the_box_as_in_the_drawing() {
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let mut fmt = Formatted::default();
+        fmt.set_text("ab\na much wider line", &CharFmt::default());
+        let rows = |fmt: &Formatted, attach: u8, width: f32| {
+            let mut xs = Vec::new();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut job = LayoutJob::simple(fmt.text().to_string(), FontId::proportional(20.0), Color32::BLACK, f32::INFINITY);
+                job.wrap.max_width = width;
+                let g = align_rows(ui.fonts_mut(|f| f.layout_job(job)), fmt, attach, width);
+                xs = g.rows.iter().map(|r| (r.rect().left(), r.rect().right())).collect();
+            });
+            out.textures_delta.clear();
+            xs
+        };
+        let left = rows(&fmt, 1, f32::INFINITY);
+        assert!((left[0].0 - left[1].0).abs() < 1.0, "left justified lines start together: {left:?}");
+        let right = rows(&fmt, 3, f32::INFINITY);
+        assert!((right[0].1 - right[1].1).abs() < 1.0 && right[0].0 > right[1].0, "a right justified text ends its lines together: {right:?}");
+        fmt.edit_paras(0..1, |p| p.align = ParaAlign::Center);
+        let centred = rows(&fmt, 1, 400.0);
+        let mid = (centred[0].0 + centred[0].1) / 2.0;
+        assert!((mid - 200.0).abs() < 1.0, "the centred paragraph is in the middle of the box: {centred:?}");
+        assert!(centred[1].0 < centred[0].0, "the other paragraph stays left: {centred:?}");
+    }
+
+    /// A text too small on screen to read (a small height, or zoomed far out) is edited at a
+    /// readable size, its box wider with it, while a big one keeps its size on screen.
+    #[test]
+    fn a_small_text_is_edited_at_a_readable_size() {
+        let ctx = egui::Context::default();
+        crate::framework::install_headless(&ctx);
+        let mut app = CadApp::new(Session::new(), Services::default());
+        app.run("mtext", serde_json::json!({ "at": [0, 20], "text": "Ghi chú nhỏ", "height": 0.5, "width": 20 })).unwrap();
+        app.start("textedit");
+        app.session.input(cadcraft_engine::Input::Point(cadcraft_geom::Vec2::new(0.2, 19.8))).unwrap();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 900.0));
+        let boxed = |app: &mut CadApp, scale: f64| {
+            app.canvas.xf = Some(crate::canvas::Xf { rect: screen, center: cadcraft_geom::Vec2::new(10.0, 15.0), scale, twist: 0.0 });
+            for _ in 0..3 {
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| show(app, ui.ctx()));
+                out.textures_delta.clear();
+            }
+            ctx.memory(|m| m.area_rect(egui::Id::unique("mtext_editor_area"))).expect("the box")
+        };
+        // 0.5 units at 10 points per unit: capitals 5 points tall on screen.
+        let small = boxed(&mut app, 10.0);
+        assert!(small.height() - RULER_H >= READABLE_PX, "the letters are readable: {small:?}");
+        assert!(small.width() > 20.0 * 10.0, "the box grew with its letters: {small:?}");
+        let tiny = boxed(&mut app, 2.0);
+        assert!((tiny.size() - small.size()).length() < 1.0, "no smaller further out: {tiny:?} {small:?}");
+        let big = boxed(&mut app, 200.0);
+        assert!(big.height() > small.height() * 2.0, "a text big on screen keeps its size: {big:?}");
     }
 
     /// Zooming in and out while a text is edited must not make egui rebuild its font atlas over

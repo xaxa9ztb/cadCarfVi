@@ -76,6 +76,7 @@ mod system_cursor;
 mod temp_dir;
 mod text_double_click;
 mod text_edit_in_place;
+mod text_mouse_editing;
 mod text_rollover;
 mod toolsets_gear;
 mod toolsets_parametric;
