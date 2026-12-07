@@ -88,6 +88,46 @@ fn paint(p: &egui::Painter, r: Rect, s: &Swatch, selected: bool, hovered: bool) 
     p.with_clip_rect(label).text(label.center_top() + vec2(0.0, 2.0), Align2::CENTER_TOP, &s.name, crate::theme::small(), color);
 }
 
+/// The swatch of pattern `name` alone, `side` points square (the Hatch dialog's Swatch row);
+/// clicked, it says so.
+pub(crate) fn swatch_of(ui: &mut egui::Ui, name: &str, side: f32, choices: &[PatternChoice]) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(side * 2.0, side), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, resp.enabled(), name));
+    let shown = swatches(choices);
+    if let Some(s) = shown.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+        && ui.is_rect_visible(r)
+    {
+        let t = Tokens::get();
+        let p = ui.painter();
+        p.rect_filled(r, 3.0, t.field);
+        let inner = r.shrink(3.0);
+        if s.solid {
+            p.rect_filled(inner, 1.0, t.text);
+        } else {
+            // The unit tile twice, side by side, so the pattern reads as a repeat.
+            let stroke = Stroke::new(1.0, t.text);
+            for k in 0..2 {
+                let tile = Rect::from_min_size(pos2(inner.min.x + k as f32 * inner.width() / 2.0, inner.min.y), vec2(inner.width() / 2.0, inner.height()));
+                let at = |v: &Vec2| pos2(tile.min.x + v.x as f32 * tile.width(), tile.max.y - v.y as f32 * tile.height());
+                for run in &s.runs {
+                    match run.as_slice() {
+                        [] => {}
+                        [dot] => {
+                            p.circle_filled(at(dot), 0.7, t.text);
+                        }
+                        pts => {
+                            p.add(egui::Shape::line(pts.iter().map(at).collect(), stroke));
+                        }
+                    }
+                }
+            }
+        }
+        let border = if resp.hovered() || resp.has_focus() { Stroke::new(1.0, t.accent) } else { Stroke::new(1.0, t.border) };
+        p.rect_stroke(r, 3.0, border, egui::StrokeKind::Inside);
+    }
+    resp
+}
+
 /// The swatches whose name or description holds `filter`, `current` marked; returns the
 /// pattern clicked.
 pub fn grid(ui: &mut egui::Ui, current: &str, filter: &str, choices: &[PatternChoice]) -> Option<String> {

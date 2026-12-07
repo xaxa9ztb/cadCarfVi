@@ -15,6 +15,8 @@ const TALL: egui::Vec2 = egui::vec2(900.0, 1000.0);
 fn harness(screen: egui::Vec2) -> Harness<'static, CadApp> {
     let mut app = CadApp::new(Session::new(), Services::default());
     app.ui.dialog = Some("dsettings".into());
+    // Ortho sits on the Dynamic Input tab.
+    app.ui.dsettings_section = Some("Dynamic Input".into());
     let mut h = Harness::builder().with_size(screen).build_ui_state(
         |ui, app: &mut CadApp| {
             theme::apply(ui.ctx(), egui::Theme::Dark, false);
@@ -30,7 +32,7 @@ fn window(h: &Harness<'_, CadApp>) -> egui::Rect {
     h.get_by_role_and_label(Role::Window, "Drafting Settings").rect()
 }
 
-/// Ortho (F8), the last option.
+/// Ortho (F8), the last option of its tab.
 fn ortho(h: &Harness<'_, CadApp>) -> egui::Rect {
     h.get_by_label("Ortho (F8)").rect()
 }

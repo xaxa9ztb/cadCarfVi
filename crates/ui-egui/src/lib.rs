@@ -175,7 +175,7 @@ pub struct UiState {
     /// new browser tab at the end of the next frame.
     pub open_url: Option<String>,
     pub dialog: Option<String>,
-    /// The Drafting Settings section to scroll to when it next draws (OSNAP opens it at Object Snap).
+    /// The Drafting Settings tab shown (OSNAP opens it at Object Snap); the first when none.
     #[serde(skip)]
     pub dsettings_section: Option<String>,
     pub history_lines: usize,
