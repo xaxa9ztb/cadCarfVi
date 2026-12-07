@@ -1126,7 +1126,7 @@ impl RefeditM {
         let d = s.doc()?;
         let Some(h) = hs.iter().copied().find(|h| d.entity(*h).is_some_and(|e| matches!(e.kind, EntityKind::Insert(_)))) else {
             s.echo("Select a block or xref reference.");
-            self.sel = SelectPhase::single();
+            self.sel = SelectPhase { any: true, ..SelectPhase::single() };
             return Ok(Step::Continue);
         };
         self.levels = level_list(d, h)?;
@@ -1158,7 +1158,7 @@ impl Interactive for RefeditM {
         "REFEDIT"
     }
     fn begin(&mut self, s: &mut Session) -> Result<Step> {
-        self.sel = SelectPhase::begin(s);
+        self.sel = SelectPhase::begin_any(s);
         self.sel.single = true;
         if self.sel.done {
             let hs = self.sel.picked.clone();
@@ -1242,7 +1242,7 @@ impl Interactive for RefsetM {
                     Input::Enter => false,
                     _ => return Ok(Step::Cancel),
                 };
-                self.sel = SelectPhase::begin(s);
+                self.sel = SelectPhase::begin_any(s);
                 self.stage = RStage::Pick(remove);
                 if self.sel.done {
                     let hs = self.sel.picked.clone();

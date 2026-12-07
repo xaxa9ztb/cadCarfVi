@@ -11,6 +11,8 @@ use cadcraft_color::Color;
 use cadcraft_doc::library::{MIN_HATCH_PATTERN_SCALE, is_supported_hatch_pattern_scale};
 use cadcraft_doc::{Drawing, Entity, EntityKind, Gradient, Handle, Hatch, HatchLoop, Space, entity_bounds};
 use cadcraft_geom::{Bounds2, PolyVertex, Polyline, Vec2, point_in_polygon};
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 
 use super::helpers::lwpoly;
@@ -262,7 +264,75 @@ pub(crate) fn island_style(t: &str) -> Option<u8> {
 }
 
 /// Boundary loops (outer + islands) around an internal point.
+/// Boundaries traced around pick points in one version of one drawing: tracing in a large drawing
+/// takes a while, and the Hatch dialog's picks are traced again by its OK and its preview.
+#[derive(Default)]
+pub(crate) struct LoopCache {
+    /// The drawing version the loops were traced in (kept, so a later version can't be mistaken
+    /// for it) and the space they were traced in.
+    doc: Option<(Arc<Drawing>, Space)>,
+    loops: Vec<(Vec2, Vec<HatchLoop>)>,
+}
+
+/// Most pick points the cache keeps for one drawing version.
+const MAX_CACHED_PICKS: usize = 256;
+
+/// The boundary loops around `p`, traced once per drawing version ([`LoopCache`]).
 pub(crate) fn loops_at(s: &Session, p: Vec2) -> Result<Vec<HatchLoop>> {
+    let st = s.state()?;
+    let space = s.space();
+    let same = |c: &LoopCache| c.doc.as_ref().is_some_and(|(d, sp)| Arc::ptr_eq(d, &st.doc) && *sp == space);
+    if let Ok(c) = s.hatch_loops.lock()
+        && same(&c)
+        && let Some((_, l)) = c.loops.iter().find(|(q, _)| *q == p)
+    {
+        return Ok(l.clone());
+    }
+    let l = trace_loops_at(s, p)?;
+    if let Ok(mut c) = s.hatch_loops.lock() {
+        if !same(&c) {
+            *c = LoopCache { doc: Some((st.doc.clone(), space)), loops: Vec::new() };
+        }
+        if c.loops.len() < MAX_CACHED_PICKS {
+            c.loops.push((p, l.clone()));
+        }
+    }
+    Ok(l)
+}
+
+impl Session {
+    /// What the Hatch and Gradient dialog's picks will hatch, drawn with its `style` (`{pattern,
+    /// scale, angle, …}` as HATCH takes them): the areas around `points` already traced in this
+    /// version of the drawing (a point not traced yet is left out rather than traced while the
+    /// dialog is drawn) and the closed objects `handles`. Empty when there is nothing to show.
+    pub fn hatch_preview(&self, points: &[Vec2], handles: &[Handle], gradient: bool, style: &Value) -> Vec<Entity> {
+        let Ok(st) = self.state() else { return Vec::new() };
+        let space = self.space();
+        let mut loops: Vec<HatchLoop> = Vec::new();
+        if let Ok(c) = self.hatch_loops.lock()
+            && c.doc.as_ref().is_some_and(|(d, sp)| Arc::ptr_eq(d, &st.doc) && *sp == space)
+        {
+            for p in points {
+                if let Some((_, l)) = c.loops.iter().find(|(q, _)| q == p) {
+                    loops.extend(l.iter().cloned());
+                }
+            }
+        }
+        if !handles.is_empty()
+            && let Ok(l) = loops_from_handles(self, handles)
+        {
+            loops.extend(l);
+        }
+        if loops.is_empty() {
+            return Vec::new();
+        }
+        let kind = HatchSettings::from(self, style, gradient).hatch(loops);
+        vec![Entity { handle: Handle(0), common: self.current_common(), kind }]
+    }
+}
+
+/// The boundary loops around `p`, traced in the drawing as it is now.
+fn trace_loops_at(s: &Session, p: Vec2) -> Result<Vec<HatchLoop>> {
     let d = s.doc()?;
     let space = s.space();
     let ext = d.extents(&space);
@@ -1520,5 +1590,30 @@ mod tests {
         let b = Bounds2::from_points(h.loops[0].vertices.iter().map(|v| v.p));
         assert!(b.contains_box(&Bounds2::new(Vec2::new(1.0, 1.0), Vec2::new(99.0, 59.0))), "the rectangle is hatched: {b:?}");
         assert!(b.width() < 101.0 && b.height() < 61.0, "and nothing beyond it: {b:?}");
+    }
+
+    /// The Hatch dialog's picks show as they will be hatched: HATCHPICK previews them with the
+    /// dialog's pattern (not the drawing's last one, a solid fill in a drawing that last filled
+    /// solid), and back in the dialog the traced areas are shown until the drawing changes.
+    #[test]
+    fn the_dialogs_picks_preview_with_its_pattern_until_the_drawing_changes() {
+        let mut s = Session::new();
+        s.execute("rectang", &json!({ "p1": [0, 0], "p2": [10, 10] })).unwrap();
+        s.doc_mut().unwrap().header.set_str("HPNAME", "SOLID");
+        let style = json!({ "pattern": "ANSI37", "scale": 20.0, "angle": 0.0 });
+        s.hatch_pick_style = Some((false, style.clone()));
+        s.start("hatchpick").unwrap();
+        s.input(Input::Keyword("Points".into())).unwrap();
+        s.input(Input::Point(Vec2::new(5.0, 5.0))).unwrap();
+        let shown: Vec<String> = s.preview(Vec2::ZERO).iter().filter_map(|e| if let EntityKind::Hatch(h) = &e.kind { Some(h.pattern.clone()) } else { None }).collect();
+        assert_eq!(shown, ["ANSI37"]);
+        s.input(Input::Enter).unwrap();
+        let picked = [Vec2::new(5.0, 5.0)];
+        let back = s.hatch_preview(&picked, &[], false, &style);
+        assert!(matches!(back.first().map(|e| &e.kind), Some(EntityKind::Hatch(h)) if h.pattern == "ANSI37" && !h.loops.is_empty()));
+        // A point never picked is not traced while the dialog draws.
+        assert!(s.hatch_preview(&[Vec2::new(50.0, 50.0)], &[], false, &style).is_empty());
+        s.execute("line", &json!({ "points": [[0, 5], [10, 5]] })).unwrap();
+        assert!(s.hatch_preview(&picked, &[], false, &style).is_empty(), "traced in an older drawing");
     }
 }

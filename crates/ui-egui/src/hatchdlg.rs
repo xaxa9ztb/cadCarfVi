@@ -346,6 +346,33 @@ pub fn ok_call(st: &HatchDlgState) -> Option<(&'static str, Value)> {
     Some(("hatchedit", Value::Object(p)))
 }
 
+/// The dialog's fill as HATCH and GRADIENT take it (`{pattern, scale, angle}` or the gradient's
+/// colours), and whether it is a gradient: what its picks are previewed with.
+pub fn preview_style(st: &HatchDlgState) -> (bool, Value) {
+    let f = &st.fill;
+    if f.gradient {
+        let v = json!({ "name": gradient_name(f), "color1": f.color1.name(), "color2": f.color2.name(), "angle": f.angle, "centered": f.centered });
+        return (true, v);
+    }
+    let pattern = st.custom.as_ref().map_or_else(|| f.pattern.clone(), |c| c.name.clone());
+    let mut v = json!({ "pattern": pattern, "scale": f.scale, "angle": f.angle });
+    if let (true, Some(o)) = (f.specified, f.origin) {
+        v["origin"] = json!(o);
+    }
+    (false, v)
+}
+
+/// What the dialog's picks will hatch, drawn in the drawing while the dialog is open.
+pub fn preview(app: &CadApp) -> Vec<cadcraft_engine::doc::Entity> {
+    let Some(st) = app.hatch_dlg.as_ref().filter(|s| s.picking.is_none() && app.ui.dialog.as_deref() == Some("hatch")) else { return Vec::new() };
+    if st.points.is_empty() && st.handles.is_empty() {
+        return Vec::new();
+    }
+    let points: Vec<cadcraft_geom::Vec2> = st.points.iter().map(|p| cadcraft_geom::Vec2::new(p[0], p[1])).collect();
+    let (gradient, style) = preview_style(st);
+    app.session.hatch_preview(&points, &st.handles, gradient, &style)
+}
+
 /// Take a HATCHPICK's picks into the dialog (Hatch picks are taken by `resume`).
 pub fn merge_picks(st: &mut HatchDlgState, picks: HatchPicks) {
     match picks.mode {
@@ -409,6 +436,7 @@ pub fn start_pick(app: &mut CadApp, mode: PickMode) {
     st.picking = Some(mode);
     st.error = None;
     app.session.hatch_picks = None;
+    app.session.hatch_pick_style = Some(preview_style(st));
     app.ui.dialog = None;
     app.start("hatchpick");
     let kw = match mode {
@@ -455,6 +483,7 @@ pub fn resume(app: &mut CadApp) {
         return;
     }
     let picks = app.session.hatch_picks.take();
+    app.session.hatch_pick_style = None;
     let here = app.session.state().ok().map(|s| (s.uid, s.edit_space()));
     let Some(mut st) = app.hatch_dlg.take() else { return };
     if here != Some((st.uid, st.space.clone())) {

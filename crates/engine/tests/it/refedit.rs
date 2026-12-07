@@ -317,3 +317,40 @@ fn an_xref_that_is_not_loaded_is_refused_with_a_message() {
     // Xrefs are edited in place and written back (refedit_xref.rs); one not loaded can't be.
     assert!(e.to_string().contains("not loaded"), "{e}");
 }
+
+/// MOVE on a selection that mixes working-set objects with others (a box drawn across the
+/// reference and something next to it) moves the working-set objects and leaves the others, as
+/// objects on a locked layer are left: before, the whole MOVE was undone and nothing moved.
+#[test]
+fn a_selection_keeps_only_the_working_set_and_the_move_happens() {
+    use cadcraft_engine::Input;
+    use cadcraft_engine::geom::Vec2;
+    let (mut s, a, _) = setup();
+    let other = Handle::parse_hex(&h(&s.execute("line", &json!({ "points": [[300, 0], [310, 0]] })).unwrap())).unwrap();
+    let working: Vec<Handle> = handles(&s.execute("refedit", &json!({ "handle": a })).unwrap()).iter().map(|x| Handle::parse_hex(x).unwrap()).collect();
+    let line = working.iter().copied().find(|w| matches!(s.doc().unwrap().entity(*w).map(|e| &e.kind), Some(EntityKind::Line(_)))).unwrap();
+    let start = |s: &Session, h: Handle| match &s.doc().unwrap().entity(h).unwrap().kind {
+        EntityKind::Line(l) => l.a,
+        _ => unreachable!(),
+    };
+    let (line_was, other_was) = (start(&s, line), start(&s, other));
+    // Picked at "Select objects", and picked before MOVE starts.
+    for (dy, pickfirst) in [(5.0, false), (10.0, true)] {
+        let mark = s.log_mark();
+        if pickfirst {
+            s.set_selection(vec![line, other]);
+            s.start("move").unwrap();
+        } else {
+            s.set_selection(Vec::new());
+            s.start("move").unwrap();
+            s.input(Input::Pick(vec![line, other])).unwrap();
+            s.input(Input::Enter).unwrap();
+        }
+        assert!(s.log_since(mark).iter().any(|l| l.contains("not in the working set")), "{:?}", s.log_since(mark));
+        s.input(Input::Point(Vec2::new(0.0, 0.0))).unwrap();
+        s.input(Input::Point(Vec2::new(0.0, 5.0))).unwrap();
+        assert!(s.doc().unwrap().refedit.is_some(), "the edit goes on");
+        assert!((start(&s, line).y - line_was.y - dy).abs() < 1e-9, "the working-set line moved (pickfirst: {pickfirst})");
+        assert_eq!(start(&s, other), other_was, "the line outside it stayed");
+    }
+}
