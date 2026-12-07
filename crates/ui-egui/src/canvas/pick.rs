@@ -57,13 +57,14 @@ pub(super) fn hatch_at(app: &CadApp, w: Vec2, scale: f64) -> Option<Handle> {
     matches!(st.doc.entity(h)?.kind, cadcraft_doc::EntityKind::Hatch(_)).then_some(h)
 }
 
-/// Double-click a block reference to edit it, as in AutoCAD: a reference with attributes to
-/// change opens the Attribute Editor, an xref is edited in place (REFEDIT), any other reference
-/// opens its block in the Block Editor. Nothing happens inside the Block Editor itself. True when
-/// the double-click was used (a refusal, such as an anonymous block, is said on the command line).
+/// Double-click a block reference to edit it: a reference with attributes to change opens the
+/// Attribute Editor, any other reference (a block or an xref) is edited in place in the drawing
+/// (REFEDIT). Nothing happens inside the Block Editor or while a reference is already edited in
+/// place. True when the double-click was used (a refusal, such as an anonymous block, is said on
+/// the command line).
 pub(super) fn edit_block_at(app: &mut CadApp, w: Vec2, scale: f64) -> bool {
     let Ok(st) = app.session.state() else { return false };
-    if st.block_edit.is_some() {
+    if st.block_edit.is_some() || st.doc.refedit.is_some() {
         return false;
     }
     let aperture = app.session.settings.pickbox.max(1.0) * 1.5 / scale.max(1e-12);
@@ -76,10 +77,9 @@ pub(super) fn edit_block_at(app: &mut CadApp, w: Vec2, scale: f64) -> bool {
         app.session.echo("Command: EATTEDIT".to_string());
         return crate::attedit::open(app, h, None);
     }
-    let id = if xref { "refedit" } else { "bedit" };
-    app.session.echo(format!("Command: {}", id.to_ascii_uppercase()));
+    app.session.echo("Command: REFEDIT".to_string());
     // `run` says a refusal on the command line itself.
-    if app.run(id, serde_json::json!({ "handle": h.hex() })).is_ok() {
+    if app.run("refedit", serde_json::json!({ "handle": h.hex() })).is_ok() {
         app.session.set_selection(Vec::new());
     }
     true
@@ -127,15 +127,20 @@ mod hatch_pick_tests {
     }
 
     #[test]
-    fn double_clicking_a_block_reference_opens_its_block_in_the_block_editor() {
+    fn double_clicking_a_block_reference_edits_it_in_place() {
         let mut app = CadApp::new(Session::new(), Services::default());
         app.session.execute("line", &json!({ "points": [[0, 0], [10, 10]] })).unwrap();
         let parts: Vec<String> = app.session.doc().unwrap().model.handles().iter().map(|h| h.hex()).collect();
         app.session.execute("block", &json!({ "name": "B", "base": [0, 0], "handles": parts })).unwrap();
         app.session.execute("insert", &json!({ "name": "B", "at": [0, 0] })).unwrap();
         double_click(&mut app, Vec2::new(5.0, 5.0));
-        assert_eq!(app.session.state().unwrap().block_editor(), Some("B"));
+        let st = app.session.state().unwrap();
+        assert_eq!(st.doc.refedit.as_ref().map(|r| r.block.as_str()), Some("B"), "the block is edited in place");
+        assert!(st.block_editor().is_none(), "the Block Editor stays closed");
         assert!(app.session.running.is_none(), "{:?}", app.session.running.as_ref().map(|r| r.machine.name()));
+        // A second double-click while editing in place starts nothing more.
+        double_click(&mut app, Vec2::new(5.0, 5.0));
+        assert!(app.session.state().unwrap().block_editor().is_none());
     }
 
     #[test]
@@ -165,7 +170,7 @@ mod hatch_pick_tests {
     }
 
     #[test]
-    fn double_clicking_a_block_on_a_layout_sheet_opens_the_block_editor() {
+    fn double_clicking_a_block_on_a_layout_sheet_edits_it_in_place() {
         let mut app = CadApp::new(Session::new(), Services::default());
         app.session.execute("line", &json!({ "points": [[0, 0], [10, 10]] })).unwrap();
         let parts: Vec<String> = app.session.doc().unwrap().model.handles().iter().map(|h| h.hex()).collect();
@@ -174,7 +179,7 @@ mod hatch_pick_tests {
         let _ = app.session.execute("pspace", &json!({}));
         app.session.execute("insert", &json!({ "name": "B", "at": [0, 0] })).unwrap();
         double_click(&mut app, Vec2::new(5.0, 5.0));
-        assert_eq!(app.session.state().unwrap().block_editor(), Some("B"));
+        assert_eq!(app.session.state().unwrap().doc.refedit.as_ref().map(|r| r.block.as_str()), Some("B"));
     }
 
     #[test]
