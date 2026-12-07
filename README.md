@@ -33,6 +33,7 @@
 
 <p align="center">
   <a href="docs/wiki/README.md"><b>Hướng dẫn sử dụng</b></a> ·
+  <a href="#vì-sao-chọn-cadvie">Ưu điểm</a> ·
   <a href="#cadvie-có-gì-khác">Có gì khác</a> ·
   <a href="#tải-về">Tải về</a> ·
   <a href="#tính-năng">Tính năng</a> ·
@@ -46,6 +47,23 @@
 > [!TIP]
 > **Mới dùng CADVie?** Đọc [Hướng dẫn sử dụng](docs/wiki/README.md) bằng tiếng Việt: cài đặt, giao
 > diện, lệnh vẽ, chữ tiếng Việt, in ấn, bản web và iPad.
+
+## Vì sao chọn CADVie
+
+| | Ưu điểm | Cụ thể |
+|---|---|---|
+| 💸 | **Miễn phí, mã nguồn mở** | Không bản quyền, không thuê bao, không tài khoản. Giấy phép MIT hoặc Apache-2.0: dùng cho công việc, sửa và phân phối lại đều được. |
+| 🇻🇳 | **Tiếng Việt từ đầu đến cuối** | Giao diện, hộp thoại, thông báo cập nhật đều tiếng Việt ngay lần chạy đầu tiên. Có [hướng dẫn sử dụng tiếng Việt](docs/wiki/README.md) mở thẳng từ **Trợ giúp ▸ Hướng dẫn sử dụng**. Gõ và hiển thị chữ có dấu trên bản vẽ. |
+| ⌨️ | **Thao tác quen tay** | Dòng lệnh, lệnh tắt, bắt điểm, polar, layer, kích thước, hatch, block, layout theo đúng thói quen người làm CAD lâu năm: không phải học lại từ đầu. |
+| 📂 | **Mở và lưu thẳng DWG/DXF** | Nhận bản vẽ từ đối tác là mở được, sửa xong lưu lại DWG/DXF hoặc xuất PDF, SVG, PNG. |
+| 🌐 | **Dùng ngay trên trình duyệt** | [Bản web](https://xaxa9ztb.github.io/cadCarfVi/) không cần cài, chạy trên máy tính, iPad, iPhone và Android (bố cục riêng cho điện thoại, bàn phím ảo cho dòng lệnh). Tệp xử lý ngay trên máy, không gửi lên máy chủ nào. |
+| 🪶 | **Gọn nhẹ, chạy được ở máy cơ quan** | Viết bằng Rust, không cần cài thêm thư viện hay runtime. Có bản portable chạy từ USB, giữ thiết lập trong `CADCraftData`; máy không cho cài thì dùng bản web. |
+| 🔄 | **Tự cập nhật an toàn** | Bản Windows tự báo bản mới, tải về, đối chiếu mã SHA-256 rồi cài và mở lại; bản cũ vẫn nguyên nếu có lỗi. |
+| 🖨️ | **Ra bộ hồ sơ nhanh** | `PUBLISH` gộp Model và nhiều layout thành một PDF nhiều trang hoặc mỗi layout một PDF. Nền PDF (`PDFATTACH`) để đồ lại bản vẽ cũ; bảng lấy dữ liệu từ Excel `.xlsx`. |
+| ✍️ | **Công cụ chữ cho người làm hồ sơ** | Dóng thẳng hàng (`TEXTALIGN`), đổi điểm căn lề (`JUSTIFYTEXT`), đánh số tự động (`TCOUNT`), đóng khung chữ (`TCIRCLE`), phá chữ thành nét (`TXTEXP`). |
+| 🧩 | **Sửa block ngay trên bản vẽ** | Nhấp đúp vào block để sửa tại chỗ (REFEDIT); Trình quản lý Block xem trước, đổi tên, purge, ghi ra file. |
+| 🤖 | **Tự động hoá được** | `cadcraft-cli` chạy script không cần mở giao diện, AutoLISP, kênh điều khiển JSON và MCP server cho AI agent. |
+| 🚀 | **Phát triển liên tục** | Bản mới ra đều đặn, mỗi bản có [nhật ký thay đổi tiếng Việt](CHANGELOG.md) ghi rõ người dùng được gì. |
 
 ## CADVie có gì khác
 
