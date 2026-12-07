@@ -5,6 +5,33 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.10 (2026-12-07)
+
+### Tính năng và cải tiến
+
+- Nhấp đúp vào block giờ sửa block ngay tại chỗ trên bản vẽ (REFEDIT), thay cho mở Block Editor. Block Editor vẫn có trong menu chuột phải. Block có thuộc tính vẫn mở hộp sửa thuộc tính. (#65)
+- Sửa lỗi Hatch báo "Valid hatch boundary not found" khi chọn điểm bên trong ở bản vẽ lớn, nhiều đối tượng: giờ Hatch dò đường bao quanh điểm bấm trước rồi mới nới rộng dần. (#67)
+
+### Bản web
+
+- Bản web: mở được file trên iPad, iPhone và Android. Hộp chọn file không còn làm mờ các file .dwg/.dxf. (#61)
+- Bản web trên iPad/iPhone: bấm Mở sẽ hiện một bảng nhỏ có nút "Chọn file...". Chạm nút này để mở hộp chọn file của máy. (#61)
+- Bản web trên điện thoại: khi cầm dọc, dải công cụ chuyển xuống dưới đáy (vuốt ngang để xem thêm), bản vẽ dùng hết bề ngang màn hình. (#62)
+- Bản web trên điện thoại: ẩn ViewCube để không che bản vẽ (dùng hai ngón tay để xoay, thu phóng). (#62)
+- Bản web trên điện thoại: thanh menu vuốt ngang được; các nút Enter, Hủy, Hoàn tác, Bắt điểm nay hiện đủ trên màn hình hẹp. (#62)
+- Bản web trên iPad và điện thoại: chạm vào dòng lệnh là bàn phím ảo hiện lên để gõ lệnh, chạm vào bản vẽ thì bàn phím ẩn đi. (#63)
+- Bản web trên điện thoại/iPad: khi bàn phím ảo bật lên, vùng vẽ co lại để dòng lệnh nằm ngay trên bàn phím, luôn nhìn thấy lệnh đang gõ. (#64)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.10. (#68)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.9 (f1addeb)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.9...v0.21.10
+
 ## v0.21.9 (2026-12-06)
 
 ### Tính năng và cải tiến
