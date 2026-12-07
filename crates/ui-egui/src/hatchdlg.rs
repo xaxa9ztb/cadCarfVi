@@ -610,34 +610,43 @@ pub fn dialog(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) {
     // Esc cancels, as the Cancel button does.
     let mut action = if crate::framework::escape_pressed(ctx) { Action::Cancel } else { Action::None };
     egui::Window::new(title).id(egui::Id::unique("hatch_dialog")).open(open).collapsible(false).resizable(false).show(ctx, |ui| {
+        // Hatch or Gradient, as tabs over both columns.
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut st.fill.gradient, false, crate::tl!("Hatch"));
+            ui.selectable_value(&mut st.fill.gradient, true, crate::tl!("Gradient"));
+        });
+        ui.add_space(4.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(340.0);
+                ui.set_width(LEFT_W);
                 fill_ui(ui, &mut st.fill, &st.choices, &mut st.saved_source, &mut action);
                 if st.edit.is_empty() && !st.fill.gradient {
-                    custom_pattern_ui(ui, &mut st.custom, &mut st.capture_tile, &mut action);
+                    egui::CollapsingHeader::new(crate::tl!("Custom pattern")).id_salt("hatch_custom").default_open(st.custom.is_some()).show(ui, |ui| {
+                        custom_pattern_ui(ui, &mut st.custom, &mut st.capture_tile, &mut action);
+                    });
                 }
             });
             // Space, not a vertical separator: a separator takes the height available, and the
             // window grew by it every frame until the buttons left the screen.
-            ui.add_space(16.0);
+            ui.add_space(10.0);
             ui.vertical(|ui| {
-                ui.set_width(230.0);
+                ui.set_width(RIGHT_W);
                 options_ui(ui, &mut st, &mut action);
             });
         });
         if let Some(e) = &st.error {
             ui.colored_label(Tokens::get().warn, e);
         }
-        ui.separator();
-        ui.horizontal(|ui| {
+        ui.add_space(4.0);
+        // OK and Cancel at the bottom right.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(crate::tl!("Cancel")).clicked() {
+                action = Action::Cancel;
+            }
             let valid = st.fill.gradient || st.custom.as_ref().is_none_or(|draft| draft.encode().is_some());
             let ready = valid && (!st.edit.is_empty() || !(st.points.is_empty() && st.handles.is_empty()));
             if ui.add_enabled(ready, egui::Button::new(crate::tl!("OK"))).clicked() {
                 action = Action::Ok;
-            }
-            if ui.button(crate::tl!("Cancel")).clicked() {
-                action = Action::Cancel;
             }
         });
     });
@@ -716,125 +725,186 @@ fn custom_pattern_ui(ui: &mut egui::Ui, custom: &mut Option<CustomPattern>, capt
     }
 }
 
+/// The dialog's left column's width, and its right column's.
+const LEFT_W: f32 = 320.0;
+const RIGHT_W: f32 = 250.0;
+
+/// A titled frame around a part of the dialog, as wide as its column.
+pub(crate) fn group<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::group(ui.style())
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.strong(title);
+            ui.add_space(2.0);
+            add(ui)
+        })
+        .inner
+}
+
 /// Pattern/gradient fill selector and its controls; an origin pick is reported through `action`.
 fn fill_ui(ui: &mut egui::Ui, f: &mut Fill, choices: &[cadcraft_engine::PatternChoice], saved_source: &mut Option<String>, action: &mut Action) {
-    ui.horizontal(|ui| {
-        ui.selectable_value(&mut f.gradient, false, crate::tl!("Pattern"));
-        ui.selectable_value(&mut f.gradient, true, crate::tl!("Gradient"));
-    });
-    ui.separator();
     if f.gradient {
-        egui::Grid::new("hatch_gradient").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-            ui.label(crate::tl!("Color 1"));
-            if let Some(c) = crate::layers::color_button(ui, egui::Id::unique("hatch_color1"), f.color1, false, 160.0) {
-                f.color1 = c;
-            }
-            ui.end_row();
-            ui.label(crate::tl!("Color 2"));
-            if let Some(c) = crate::layers::color_button(ui, egui::Id::unique("hatch_color2"), f.color2, false, 160.0) {
-                f.color2 = c;
-            }
-            ui.end_row();
-            ui.label(crate::tl!("Shape"));
-            egui::ComboBox::from_id_salt("hatch_shape").selected_text(shape_label(&f.shape)).show_ui(ui, |ui| {
-                for name in SHAPES {
-                    ui.selectable_value(&mut f.shape, name.to_string(), shape_label(name));
+        group(ui, crate::tl!("Color"), |ui| {
+            egui::Grid::new("hatch_gradient").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                ui.label(crate::tl!("Color 1"));
+                if let Some(c) = crate::layers::color_button(ui, egui::Id::unique("hatch_color1"), f.color1, false, 160.0) {
+                    f.color1 = c;
                 }
+                ui.end_row();
+                ui.label(crate::tl!("Color 2"));
+                if let Some(c) = crate::layers::color_button(ui, egui::Id::unique("hatch_color2"), f.color2, false, 160.0) {
+                    f.color2 = c;
+                }
+                ui.end_row();
+                let label = ui.label(crate::tl!("Shape"));
+                let combo = egui::ComboBox::from_id_salt("hatch_shape").selected_text(shape_label(&f.shape)).show_ui(ui, |ui| {
+                    for name in SHAPES {
+                        ui.selectable_value(&mut f.shape, name.to_string(), shape_label(name));
+                    }
+                });
+                combo.response.labelled_by(label.id);
+                ui.end_row();
+                ui.label("");
+                ui.checkbox(&mut f.inverted, crate::tl!("Inverted"));
+                ui.end_row();
             });
-            ui.end_row();
-            ui.label("");
-            ui.checkbox(&mut f.inverted, crate::tl!("Inverted"));
-            ui.end_row();
-            ui.label("");
+        });
+        group(ui, crate::tl!("Orientation"), |ui| {
             ui.checkbox(&mut f.centered, crate::tl!("Centered"));
-            ui.end_row();
-            ui.label(crate::tl!("Angle"));
-            ui.add(egui::DragValue::new(&mut f.angle).speed(1.0).range(-360.0..=360.0).clamp_existing_to_range(false).suffix("°"));
-            ui.end_row();
+            ui.horizontal(|ui| {
+                let label = ui.label(crate::tl!("Angle"));
+                ui.add(egui::DragValue::new(&mut f.angle).speed(1.0).range(-360.0..=360.0).clamp_existing_to_range(false).suffix("°")).labelled_by(label.id);
+            });
         });
     } else {
-        if let Some(name) = crate::palettes::patterns::manager(ui, &f.pattern, choices) {
-            *saved_source = None;
-            f.pattern = name;
-        }
-        egui::Grid::new("hatch_pattern").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-            ui.label(crate::tl!("Angle"));
-            ui.add(egui::DragValue::new(&mut f.angle).speed(1.0).range(-360.0..=360.0).clamp_existing_to_range(false).suffix("°"));
-            ui.end_row();
-            ui.label(crate::tl!("Scale"));
-            ui.add(egui::DragValue::new(&mut f.scale).speed(0.05).range(0.0001..=1.0e6).clamp_existing_to_range(false));
-            ui.end_row();
+        group(ui, crate::tl!("Type and pattern"), |ui| {
+            let mut picked = None;
+            egui::Grid::new("hatch_type").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                let label = ui.label(crate::tl!("Pattern"));
+                ui.horizontal(|ui| {
+                    let combo = egui::ComboBox::from_id_salt("hatch_pattern_name").width(170.0).height(320.0).selected_text(&f.pattern).show_ui(ui, |ui| {
+                        for c in choices {
+                            if ui.selectable_label(c.name.eq_ignore_ascii_case(&f.pattern), &c.name).clicked() {
+                                picked = Some(c.name.clone());
+                            }
+                        }
+                    });
+                    combo.response.labelled_by(label.id);
+                    // "…" shows every pattern by its look.
+                    let more = ui.button("…").on_hover_text(crate::tl!("Hatch pattern palette"));
+                    more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::tl!("Hatch pattern palette")));
+                    palette_popup(&more, &f.pattern, choices, &mut picked);
+                });
+                ui.end_row();
+                ui.label(crate::tl!("Swatch"));
+                let swatch = crate::palettes::patterns::swatch_of(ui, &f.pattern, 34.0, choices).on_hover_text(crate::tl!("Hatch pattern palette"));
+                palette_popup(&swatch, &f.pattern, choices, &mut picked);
+                ui.end_row();
+            });
+            if let Some(name) = picked {
+                *saved_source = None;
+                f.pattern = name;
+            }
+        });
+        group(ui, crate::tl!("Angle and scale"), |ui| {
+            ui.horizontal(|ui| {
+                let angle = ui.label(crate::tl!("Angle"));
+                ui.add(egui::DragValue::new(&mut f.angle).speed(1.0).range(-360.0..=360.0).clamp_existing_to_range(false).suffix("°")).labelled_by(angle.id);
+                ui.add_space(16.0);
+                let scale = ui.label(crate::tl!("Scale"));
+                ui.add(egui::DragValue::new(&mut f.scale).speed(0.05).range(0.0001..=1.0e6).clamp_existing_to_range(false)).labelled_by(scale.id);
+            });
         });
     }
-    ui.separator();
-    ui.strong(crate::tl!("Hatch origin"));
-    ui.radio_value(&mut f.specified, false, crate::tl!("Use current origin"));
-    ui.radio_value(&mut f.specified, true, crate::tl!("Specified origin"));
-    ui.add_enabled_ui(f.specified, |ui| {
-        if ui.button(crate::tl!("Click to set new origin")).clicked() {
-            *action = Action::Pick(PickMode::Origin);
-        }
-        if let Some([x, y]) = f.origin {
-            ui.label(crate::tf!("Origin: {x}, {y}", x = num(x), y = num(y)));
-        }
-        let mut extents = f.origin.is_none();
-        if ui.add_enabled(f.origin.is_some(), egui::Checkbox::new(&mut extents, crate::tl!("Default to boundary extents"))).changed() && extents {
-            f.origin = None;
-        }
-        ui.add_enabled_ui(f.origin.is_none(), |ui| {
-            egui::ComboBox::from_id_salt("hatch_origin_mode").selected_text(origin_label(&f.origin_mode)).show_ui(ui, |ui| {
-                for m in ORIGIN_MODES {
-                    ui.selectable_value(&mut f.origin_mode, m.to_string(), origin_label(m));
+    group(ui, crate::tl!("Hatch origin"), |ui| {
+        ui.radio_value(&mut f.specified, false, crate::tl!("Use current origin"));
+        ui.radio_value(&mut f.specified, true, crate::tl!("Specified origin"));
+        ui.add_enabled_ui(f.specified, |ui| {
+            ui.indent("hatch_origin_specified", |ui| {
+                if ui.button(crate::tl!("Click to set new origin")).clicked() {
+                    *action = Action::Pick(PickMode::Origin);
                 }
+                if let Some([x, y]) = f.origin {
+                    ui.label(crate::tf!("Origin: {x}, {y}", x = num(x), y = num(y)));
+                }
+                let mut extents = f.origin.is_none();
+                let extents_box = ui.add_enabled(f.origin.is_some(), egui::Checkbox::new(&mut extents, crate::tl!("Default to boundary extents")));
+                if extents_box.changed() && extents {
+                    f.origin = None;
+                }
+                ui.add_enabled_ui(f.origin.is_none(), |ui| {
+                    let combo = egui::ComboBox::from_id_salt("hatch_origin_mode").selected_text(origin_label(&f.origin_mode)).show_ui(ui, |ui| {
+                        for m in ORIGIN_MODES {
+                            ui.selectable_value(&mut f.origin_mode, m.to_string(), origin_label(m));
+                        }
+                    });
+                    combo.response.labelled_by(extents_box.id);
+                });
             });
         });
     });
 }
 
+/// The swatch palette under `opener` (the "…" button or the swatch), open while it is toggled;
+/// a pattern clicked there is put in `picked` and closes it.
+fn palette_popup(opener: &egui::Response, current: &str, choices: &[cadcraft_engine::PatternChoice], picked: &mut Option<String>) {
+    egui::Popup::from_toggle_button_response(opener).width(330.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.strong(crate::tl!("Hatch pattern palette"));
+        if let Some(name) = crate::palettes::patterns::manager(ui, current, choices) {
+            *picked = Some(name);
+            ui.close();
+        }
+    });
+}
+
 fn options_ui(ui: &mut egui::Ui, st: &mut HatchDlgState, action: &mut Action) {
     if st.edit.is_empty() || st.edit.len() == 1 {
-        ui.strong(crate::tl!("Boundaries"));
-        if ui.button(crate::tl!("Add: Pick points")).clicked() {
-            *action = Action::Pick(PickMode::Points);
-        }
-        if ui.button(crate::tl!("Add: Select objects")).clicked() {
-            *action = Action::Pick(PickMode::Objects);
-        }
-        ui.horizontal(|ui| {
-            ui.label(crate::tf!("Boundaries picked: {n}", n = st.points.len() + st.handles.len()));
+        group(ui, crate::tl!("Boundaries"), |ui| {
+            let wide = |ui: &mut egui::Ui, label: &str| ui.add_sized([ui.available_width(), 24.0], egui::Button::new(label)).clicked();
+            if wide(ui, crate::tl!("Add: Pick points")) {
+                *action = Action::Pick(PickMode::Points);
+            }
+            if wide(ui, crate::tl!("Add: Select objects")) {
+                *action = Action::Pick(PickMode::Objects);
+            }
             let any = !(st.points.is_empty() && st.handles.is_empty());
-            if ui.add_enabled(any, egui::Button::new(crate::tl!("Clear"))).clicked() {
+            if ui.add_enabled(any, egui::Button::new(crate::tl!("Remove boundaries")).min_size(vec2(ui.available_width(), 24.0))).clicked() {
                 st.points.clear();
                 st.handles.clear();
             }
-        });
-        if !st.edit.is_empty() {
-            egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
-                for (i, outer) in st.loop_outer.iter().enumerate() {
-                    let mut remove = st.remove_loops.contains(&i);
-                    let label = format!("{} {} ({})", crate::tl!("Boundary"), i + 1, if *outer { crate::tl!("Outer") } else { crate::tl!("Island") });
-                    if ui.checkbox(&mut remove, label).changed() {
-                        if remove {
-                            st.remove_loops.push(i);
-                        } else {
-                            st.remove_loops.retain(|n| *n != i);
+            ui.label(egui::RichText::new(crate::tf!("Boundaries picked: {n}", n = st.points.len() + st.handles.len())).small());
+            if !st.edit.is_empty() {
+                ui.label(crate::tl!("Select boundaries to remove"));
+                egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                    for (i, outer) in st.loop_outer.iter().enumerate() {
+                        let mut remove = st.remove_loops.contains(&i);
+                        let label = format!("{} {} ({})", crate::tl!("Boundary"), i + 1, if *outer { crate::tl!("Outer") } else { crate::tl!("Island") });
+                        if ui.checkbox(&mut remove, label).changed() {
+                            if remove {
+                                st.remove_loops.push(i);
+                            } else {
+                                st.remove_loops.retain(|n| *n != i);
+                            }
                         }
                     }
-                }
-            });
-            ui.label(crate::tl!("Select boundaries to remove"));
+                });
+            }
+        });
+    }
+    group(ui, crate::tl!("Options"), |ui| {
+        ui.checkbox(&mut st.fill.associative, crate::tl!("Associative"));
+        if st.edit.is_empty() {
+            ui.checkbox(&mut st.separate, crate::tl!("Create separate hatches"));
         }
-        ui.separator();
-    }
-    ui.strong(crate::tl!("Options"));
-    ui.checkbox(&mut st.fill.associative, crate::tl!("Associative"));
-    if st.edit.is_empty() {
-        ui.checkbox(&mut st.separate, crate::tl!("Create separate hatches"));
-    }
-    ui.label(crate::tl!("Island detection"));
-    ui.radio_value(&mut st.fill.style, 0, crate::tl!("Normal"));
-    ui.radio_value(&mut st.fill.style, 1, crate::tl!("Outer"));
-    ui.radio_value(&mut st.fill.style, 2, crate::tl!("Ignore"));
+    });
+    group(ui, crate::tl!("Islands"), |ui| {
+        let label = ui.label(crate::tl!("Island detection"));
+        ui.horizontal(|ui| {
+            ui.radio_value(&mut st.fill.style, 0, crate::tl!("Normal")).labelled_by(label.id);
+            ui.radio_value(&mut st.fill.style, 1, crate::tl!("Outer")).labelled_by(label.id);
+            ui.radio_value(&mut st.fill.style, 2, crate::tl!("Ignore")).labelled_by(label.id);
+        });
+    });
 }
 
 #[cfg(test)]

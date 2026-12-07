@@ -2455,3 +2455,15 @@ menu	Modify	Hiệu chỉnh
 	The update could not be installed. This copy was not changed.	Không cài được bản cập nhật. Bản đang dùng không bị thay đổi.
 	Choose files...	Chọn file...
 	Tap Choose files to pick a drawing (DWG, DXF, PDF) or the fonts it uses.	Chạm Chọn file để chọn bản vẽ (DWG, DXF, PDF) hoặc các phông chữ bản vẽ dùng.
+	Type and pattern	Kiểu và mẫu
+	Swatch	Mẫu xem trước
+	Angle and scale	Góc và tỷ lệ
+	Islands	Vùng đảo
+	Remove boundaries	Bỏ đường bao
+	Hatch pattern palette	Bảng mẫu hatch
+	Custom pattern	Mẫu tùy chỉnh
+	Snap Y spacing	Khoảng cách snap Y
+	Grid X spacing	Khoảng cách lưới X
+	Polar Angle Settings	Cài đặt góc cực
+	Snap spacing	Khoảng cách snap
+	Polar spacing	Khoảng cách cực
