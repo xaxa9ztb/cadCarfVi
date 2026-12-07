@@ -267,11 +267,30 @@ pub(crate) fn loops_at(s: &Session, p: Vec2) -> Result<Vec<HatchLoop>> {
     let space = s.space();
     let ext = d.extents(&space);
     let tol = ((ext.width() + ext.height()) * 1e-9).max(1e-9);
-    let (polys, owners, pieces, ftol) = outlines(d, &space, None);
-    // A line that ends on a flattened curve (an ellipse) can stop short of its chords.
-    let polys = cadcraft_geom::region::snap_ends(&polys, ftol, tol);
-    let found = cadcraft_geom::region::boundary_at_gap(&polys, p, tol, gap_tolerance(d))
-        .ok_or_else(|| EngineError::Other("Valid hatch boundary not found.".into()))?;
+    let gap = gap_tolerance(d);
+    // Search the objects near the point first, then a wider area: a whole drawing can hold more
+    // curves than one trace takes in, so a large drawing found no boundary at all. A loop that
+    // lies inside the area searched (with room for the gap tolerance) is the drawing's own: any
+    // curve that crosses it, or closes a gap of it, reaches into that area and was traced too.
+    let span = ext.width() + ext.height();
+    let mut half = if span.is_finite() { span / 256.0 } else { f64::INFINITY };
+    let (found, owners, pieces, ftol) = loop {
+        let area = Bounds2::new(p - Vec2::new(half, half), p + Vec2::new(half, half));
+        let whole = !half.is_finite() || area.contains_box(&ext);
+        let (polys, owners, pieces, ftol) = outlines(d, &space, (!whole).then_some(area));
+        // A line that ends on a flattened curve (an ellipse) can stop short of its chords.
+        let polys = cadcraft_geom::region::snap_ends(&polys, ftol, tol);
+        if let Some(found) = cadcraft_geom::region::boundary_at_gap(&polys, p, tol, gap) {
+            let inside = area.contains_box(&Bounds2::from_points(found.outer.iter().copied()).expand(gap + ftol));
+            if whole || inside {
+                break (found, owners, pieces, ftol);
+            }
+        }
+        if whole {
+            return Err(EngineError::Other("Valid hatch boundary not found.".into()));
+        }
+        half *= 4.0;
+    };
     let outer = found.outer;
     let ob = Bounds2::from_points(outer.iter().copied());
     let sources = handles_of(&owners, &found.outer_sources);
@@ -1483,5 +1502,23 @@ mod tests {
         s.execute("gradient", &json!({ "points": [[2, 2], [8, 8]], "color1": "1", "color2": "3" })).unwrap();
         let (_, hg) = only_hatch(&s);
         assert_eq!(hg.loops.len(), 1, "gradient with repeated picks in same region must deduplicate loops");
+    }
+
+    /// A drawing with more curves than one boundary trace takes in (a real sheet set has tens of
+    /// thousands of segments) still finds the area around a pick point: only the objects near it
+    /// are traced first.
+    #[test]
+    fn a_pick_point_finds_its_area_in_a_drawing_with_very_many_curves() {
+        let mut s = Session::new();
+        s.execute("rectang", &json!({ "p1": [0, 0], "p2": [100, 60] })).unwrap();
+        // Far away: one polyline with more segments than a single trace accepts.
+        let n = cadcraft_geom::region::MAX_SEGMENTS + 10;
+        let zigzag: Vec<[f64; 2]> = (0..=n).map(|i| [10_000.0 + i as f64 * 0.1, 5_000.0 + (i % 2) as f64]).collect();
+        s.execute("pline", &json!({ "points": zigzag })).unwrap();
+        s.execute("hatch", &json!({ "points": [[50, 30]] })).unwrap();
+        let (_, h) = only_hatch(&s);
+        let b = Bounds2::from_points(h.loops[0].vertices.iter().map(|v| v.p));
+        assert!(b.contains_box(&Bounds2::new(Vec2::new(1.0, 1.0), Vec2::new(99.0, 59.0))), "the rectangle is hatched: {b:?}");
+        assert!(b.width() < 101.0 && b.height() < 61.0, "and nothing beyond it: {b:?}");
     }
 }
