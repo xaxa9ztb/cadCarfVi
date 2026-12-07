@@ -17,7 +17,7 @@ menu cũng chỉ là gọi lệnh đó.
 Mẹo:
 
 - Enter hoặc Space khi không có lệnh nào đang chạy sẽ **lặp lại lệnh vừa dùng**.
-- Gõ vài chữ đầu, danh sách gợi ý hiện ra; dùng phím mũi tên để chọn.
+- Gõ vài chữ đầu, danh sách gợi ý hiện ra: mũi tên lên/xuống để di chuyển, Enter hoặc Space để chạy lệnh đang chọn, Tab để điền tên lệnh, hoặc bấm chuột vào dòng gợi ý.
 - Mũi tên lên/xuống khi ô trống để gọi lại lệnh đã gõ. F2 mở cửa sổ lịch sử dòng lệnh.
 - Bảng tra cứu tất cả lệnh: **Trợ giúp ▸ Trợ giúp CADVie** (F1).
 

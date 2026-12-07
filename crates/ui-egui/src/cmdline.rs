@@ -20,6 +20,8 @@ pub struct CmdLine {
     pub history_pos: Option<usize>,
     /// Explicit keyboard choice and the command prefix it belongs to.
     suggestion: Option<(String, usize)>,
+    /// Where the AutoComplete rows were drawn last frame (screen), by suggestion index.
+    pub suggestion_rows: Vec<Rect>,
     /// What was typed at command prompts (not command names), oldest first: the in-command
     /// shortcut menu's Recent Input.
     pub recent_input: Vec<String>,
@@ -464,13 +466,18 @@ pub fn keyboard(app: &mut CadApp, ctx: &egui::Context) {
                         app.cmd.backspace();
                     }
                 }
-                Key::ArrowUp | Key::ArrowDown if modifiers == egui::Modifiers::SHIFT && !app.session.prompting() => {
+                // With the AutoComplete list open, the arrows move through it (as in AutoCAD); a
+                // recalled history entry keeps them for the history. Shift+arrows always pick.
+                Key::ArrowUp | Key::ArrowDown
+                    if (modifiers == egui::Modifiers::SHIFT || (!modifiers.any() && app.cmd.history_pos.is_none()))
+                        && !app.session.prompting()
+                        && !suggestions_in(&app.session, &app.cmd.buffer).is_empty() =>
+                {
                     let count = suggestions_in(&app.session, &app.cmd.buffer).len();
-                    if count > 0 {
-                        let index = app.cmd.suggestion_index().unwrap_or(0);
-                        let step = if key == Key::ArrowDown { 1 } else { count - 1 };
-                        app.cmd.suggestion = Some((app.cmd.buffer.clone(), (index + step) % count));
-                    }
+                    let step = if key == Key::ArrowDown { 1 } else { count - 1 };
+                    // The first row is highlighted before any choice: Down moves to the second.
+                    let index = app.cmd.suggestion_index().unwrap_or(0);
+                    app.cmd.suggestion = Some((app.cmd.buffer.clone(), (index + step) % count));
                 }
                 Key::ArrowUp if !modifiers.any() && !app.cmd.history.is_empty() => {
                     let n = app.cmd.history.len();
@@ -508,6 +515,13 @@ pub fn keyboard(app: &mut CadApp, ctx: &egui::Context) {
         app.cmd.note_typing();
     }
     app.cmd.forget_stale_first(dyn_frame(app).is_some());
+}
+
+/// A click on an AutoComplete row: that command starts as if it were chosen and Enter pressed
+/// (it goes to the history too).
+fn accept_suggestion(app: &mut CadApp, index: usize) {
+    app.cmd.suggestion = Some((app.cmd.buffer.clone(), index));
+    submit(app);
 }
 
 /// What Escape does, and the right-click or menu "Cancel" that stand for it: what was typed so far
@@ -709,6 +723,7 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui, canvas: Rect) {
         false,
     );
     // AutoComplete list.
+    app.cmd.suggestion_rows.clear();
     if !app.session.prompting() {
         let sug = suggestions_in(&app.session, &app.cmd.buffer);
         if !sug.is_empty() {
@@ -738,9 +753,10 @@ pub fn show(app: &mut CadApp, ui: &mut egui::Ui, canvas: Rect) {
                     crate::theme::small(),
                     t.text_faint,
                 );
+                app.cmd.suggestion_rows.push(r);
                 if resp.clicked() {
-                    app.cmd.buffer.clear();
-                    app.start(&s.id.to_ascii_lowercase());
+                    accept_suggestion(app, i);
+                    break;
                 }
             }
         }
@@ -894,7 +910,7 @@ mod tests {
         out
     }
 
-    fn press(app: &mut CadApp, ctx: &egui::Context, at: Pos2, pressed: bool) {
+    pub(super) fn press(app: &mut CadApp, ctx: &egui::Context, at: Pos2, pressed: bool) {
         frame(app, ctx, vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::default() }]);
     }
 
@@ -1144,7 +1160,7 @@ mod delete_key_tests {
 
 #[cfg(test)]
 mod autocomplete_tests {
-    use super::tests::frame;
+    use super::tests::{frame, press};
     use super::*;
 
     #[test]
@@ -1235,6 +1251,32 @@ mod autocomplete_tests {
             assert_eq!(app.session.running.as_ref().map(|r| r.id.as_str()), Some("copy"));
             assert_eq!(app.cmd.history.last().map(String::as_str), Some("COPY"));
         }
+    }
+
+    /// Typing a name opens the list: the plain arrows move through it and Tab, Enter or a click
+    /// takes the row, as in AutoCAD; a click starts the command and keeps it in the history.
+    #[test]
+    fn plain_arrows_and_a_click_choose_from_the_list() {
+        use egui::Modifiers as M;
+        let mut app = app();
+        let ctx = keyboard_context(&mut app);
+        app.cmd.history = vec!["line".into()];
+        app.cmd.buffer = "c".into();
+        let choices = suggestions_in(&app.session, "c");
+        let index = choices.iter().position(|s| s.id == "COPY").unwrap();
+        frame(&mut app, &ctx, vec![key(Key::ArrowDown, M::NONE); index + choices.len()]);
+        assert_eq!(app.cmd.suggestion_index(), Some(index), "Down wraps around the list");
+        frame(&mut app, &ctx, vec![key(Key::ArrowUp, M::NONE), key(Key::ArrowDown, M::NONE), key(Key::Tab, M::NONE)]);
+        assert_eq!(app.cmd.buffer, "COPY", "the arrows stay in the list, not the history");
+
+        app.cmd.buffer = "c".into();
+        frame(&mut app, &ctx, Vec::new());
+        let row = app.cmd.suggestion_rows.get(index).copied().expect("the list is drawn");
+        press(&mut app, &ctx, row.center(), true);
+        press(&mut app, &ctx, row.center(), false);
+        assert_eq!(app.session.running.as_ref().map(|r| r.id.as_str()), Some("copy"));
+        assert!(app.cmd.buffer.is_empty());
+        assert_eq!(app.cmd.history.last().map(String::as_str), Some("COPY"));
     }
 
     #[test]
