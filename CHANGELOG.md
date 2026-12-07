@@ -5,6 +5,25 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.11 (2026-12-07)
+
+### Tính năng và cải tiến
+
+- Sửa lỗi Move (và các lệnh sửa khác) trong lúc sửa block tại chỗ (REFEDIT) bị huỷ khi lựa chọn có lẫn đối tượng ngoài working set: giờ các đối tượng đó được bỏ ra kèm thông báo, phần còn lại vẫn được sửa. (#69)
+- Hatch: lúc chọn điểm, vùng chọn hiện đúng mẫu và tỉ lệ đang chọn trong hộp thoại; quay lại hộp thoại vẫn thấy các vùng đã chọn; bấm OK nhanh hơn nhiều vì không phải dò lại đường bao. (#69)
+- Hộp thoại Hatch được bố trí lại giống AutoCAD: thẻ Hatch / Tô chuyển màu, các nhóm "Kiểu và mẫu" (có ô xem trước mẫu), "Góc và tỷ lệ", "Gốc hatch" bên trái; "Đường bao", "Tùy chọn", "Vùng đảo" bên phải. (#70)
+- Cài đặt hỗ trợ vẽ (DSETTINGS/OSNAP) dùng thẻ thật và chia nhóm như AutoCAD: khoảng cách snap và lưới đặt cạnh nhau, nhóm Cài đặt góc cực, nhóm Các chế độ bắt điểm với nút Chọn tất cả / Bỏ chọn hết bên cạnh. (#70)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.11: Hatch xem trước đúng mẫu khi chọn điểm và bấm OK nhanh hơn, MOVE trong REFEDIT không còn bị hoàn tác, hộp thoại Hatch và Cài đặt hỗ trợ vẽ bố trí giống AutoCAD. (#71)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.10 (22272c8)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.10...v0.21.11
+
 ## v0.21.10 (2026-12-07)
 
 ### Tính năng và cải tiến
