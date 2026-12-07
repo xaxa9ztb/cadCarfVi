@@ -1448,6 +1448,15 @@ fn paint_canvas(frame: CanvasPaint<'_>) {
             let list = rebuilt_preview(&st.doc, ents.iter(), scale);
             draw_list(painter, &xf, &list, bg, false);
         }
+    } else {
+        // Back in the Hatch and Gradient dialog: its picks stay shown, hatched as they will be.
+        let ents = crate::hatchdlg::preview(app);
+        if !ents.is_empty()
+            && let Ok(st) = app.session.state()
+        {
+            let list = rebuilt_preview(&st.doc, ents.iter(), scale);
+            draw_list(painter, &xf, &list, bg, false);
+        }
     }
     // Pending selection window: an implied one, or a typed W, C or BOX after its first corner.
     // Each is drawn to the point its closing click selects with: an implied window to the pointer

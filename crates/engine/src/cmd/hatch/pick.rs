@@ -238,6 +238,9 @@ impl Interactive for HatchPickM {
         if loops.is_empty() {
             return Vec::new();
         }
-        vec![HatchSettings::from(s, &Value::Null, false).hatch(loops)]
+        // The dialog's pattern, scale and angle when it started the picks: the areas show as
+        // they will be hatched.
+        let (gradient, style) = s.hatch_pick_style.clone().unwrap_or((false, Value::Null));
+        vec![HatchSettings::from(s, &style, gradient).hatch(loops)]
     }
 }

@@ -12,8 +12,28 @@ pub struct SelectPhase {
     pub done: bool,
     pub single: bool,
     pub removing: bool,
+    /// Objects outside a REFEDIT working set may be picked (REFEDIT's and REFSET's own picks).
+    pub any: bool,
     /// What each selection so far changed, for Undo: (handles, whether they were removed).
     pub history: Vec<(Vec<Handle>, bool)>,
+}
+
+/// While a reference is edited in place (REFEDIT), commands may change only its working set: a
+/// selection leaves out the objects outside it (the rest of the drawing, faded) and says how many,
+/// as one on a locked layer does, instead of the whole command being undone afterwards. REFEDIT
+/// and REFSET, which pick those objects on purpose, keep them ([`SelectPhase::begin_any`]).
+fn working_only(s: &mut Session, hs: Vec<Handle>) -> Vec<Handle> {
+    let Ok(d) = s.doc() else { return hs };
+    if d.refedit.is_none() {
+        return hs;
+    }
+    let (keep, out): (Vec<Handle>, Vec<Handle>) = hs.into_iter().partition(|h| !crate::cmd::blocks::refedit::locked(d, *h));
+    match out.len() {
+        0 => {}
+        1 => s.echo("1 object is not in the working set."),
+        n => s.echo(format!("{n} objects are not in the working set.")),
+    }
+    keep
 }
 
 /// Most selection steps Undo remembers.
@@ -32,6 +52,15 @@ impl SelectPhase {
     /// Start with the pickfirst selection, if any (then the phase is already done).
     pub fn begin(s: &mut Session) -> Self {
         let pre = s.selection();
+        let pre = if pre.is_empty() || !s.settings.pickfirst { pre } else { working_only(s, pre) };
+        SelectPhase::begin_with(s, pre)
+    }
+    /// [`SelectPhase::begin`] for REFEDIT and REFSET, which pick objects outside the working set.
+    pub fn begin_any(s: &mut Session) -> Self {
+        let pre = s.selection();
+        SelectPhase { any: true, ..SelectPhase::begin_with(s, pre) }
+    }
+    fn begin_with(s: &mut Session, pre: Vec<Handle>) -> Self {
         if !pre.is_empty() && s.settings.pickfirst {
             s.remember_selection(&pre);
             SelectPhase { picked: pre, done: true, ..Default::default() }
@@ -55,6 +84,13 @@ impl SelectPhase {
     pub fn feed(&mut self, s: &mut Session, i: &Input) -> Result<SelOutcome> {
         match i {
             Input::Pick(hs) => {
+                let kept;
+                let hs = if self.removing || self.any {
+                    hs
+                } else {
+                    kept = working_only(s, hs.clone());
+                    &kept
+                };
                 let changed: Vec<Handle> = if self.removing {
                     let gone: Vec<Handle> = self.picked.iter().copied().filter(|h| hs.contains(h)).collect();
                     self.picked.retain(|h| !hs.contains(h));

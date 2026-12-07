@@ -214,6 +214,13 @@ pub struct Session {
     lisp_last: Option<std::result::Result<lisp::value::Value, String>>,
     /// What the last HATCHPICK kept (the Hatch and Gradient dialog's picks).
     pub hatch_picks: Option<cmd::hatch::HatchPicks>,
+    /// The Hatch and Gradient dialog's pattern while its picks are made (`{pattern, scale, angle,
+    /// …}` as HATCH takes them, and whether it is a gradient): HATCHPICK previews the picked areas
+    /// with it rather than with the drawing's last hatch settings.
+    pub hatch_pick_style: Option<(bool, serde_json::Value)>,
+    /// Boundaries traced around pick points, kept while the drawing stays as it was traced
+    /// ([`cmd::hatch::LoopCache`]): the dialog's OK, after its picks, does not trace them again.
+    pub(crate) hatch_loops: std::sync::Mutex<cmd::hatch::LoopCache>,
     /// What the last WBLOCKPICK kept (the Write Block dialog's picks).
     pub wblock_picks: Option<cmd::blocks::WblockPicks>,
     /// The window's menu bar and tool bar as the UI shows them (it reports them every frame).
@@ -289,6 +296,8 @@ impl Session {
             lisp: lisp::LispState::default(),
             lisp_last: None,
             hatch_picks: None,
+            hatch_pick_style: None,
+            hatch_loops: Default::default(),
             wblock_picks: None,
             bars_shown: Default::default(),
             bars_request: Default::default(),
