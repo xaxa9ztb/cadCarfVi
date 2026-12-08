@@ -78,6 +78,11 @@ impl Rasters {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+    /// Whether both hold the very same loaded images (one shared table, as a copied drawing
+    /// has until either loads or drops one). `==` holds for any two: see the type's notes.
+    pub fn same_as(&self, other: &Rasters) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl PartialEq for Rasters {

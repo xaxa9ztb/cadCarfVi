@@ -189,6 +189,76 @@ impl Default for Drawing {
 }
 
 impl Drawing {
+    /// Whether everything outside model space's entities that can change how a model-space
+    /// object is drawn is the same in `self` and `other`: the header, the tables, the block
+    /// definitions, the model page setup, the objects hidden for the session, an in-place
+    /// reference edit and the loaded images. A model-space object drawn in one is then drawn the
+    /// same in the other, so a display list can keep what it built for the objects that did not
+    /// change. Layouts, named views, UCSs, groups, constraints and other records that a
+    /// model-space object does not draw from are not compared. Every field is named here, so a
+    /// field added to [`Drawing`] has to be sorted into one group or the other.
+    pub fn draws_model_like(&self, other: &Drawing) -> bool {
+        if std::ptr::eq(self, other) {
+            return true;
+        }
+        let Drawing {
+            header,
+            foreign,
+            layers,
+            linetypes,
+            text_styles,
+            dim_styles,
+            mleader_styles,
+            table_styles,
+            mline_styles,
+            blocks,
+            model: _,
+            model_page,
+            model_layout_flags: _,
+            layouts: _,
+            active_layout: _,
+            views: _,
+            vports: _,
+            ucss: _,
+            layer_states: _,
+            groups: _,
+            plot_style_tables: _,
+            constraints: _,
+            parametric: _,
+            scales,
+            handseed: _,
+            reserved_handles: _,
+            hidden_objects,
+            ucs_previous: _,
+            read_notes: _,
+            refedit,
+            skipped_records: _,
+            portable_fonts: _,
+            rasters,
+            proxy_layers,
+            proxy_linetypes,
+        } = self;
+        let same_blocks = blocks.len() == other.blocks.len()
+            && blocks.iter().zip(other.blocks.iter()).all(|((na, a), (nb, b))| na == nb && (std::sync::Arc::ptr_eq(a, b) || a == b));
+        same_blocks
+            && std::sync::Arc::ptr_eq(foreign, &other.foreign)
+            && rasters.same_as(&other.rasters)
+            && *header == other.header
+            && *layers == other.layers
+            && *linetypes == other.linetypes
+            && *text_styles == other.text_styles
+            && *dim_styles == other.dim_styles
+            && *mleader_styles == other.mleader_styles
+            && *table_styles == other.table_styles
+            && *mline_styles == other.mline_styles
+            && *model_page == other.model_page
+            && *scales == other.scales
+            && *hidden_objects == other.hidden_objects
+            && *refedit == other.refedit
+            && *proxy_layers == other.proxy_layers
+            && *proxy_linetypes == other.proxy_linetypes
+    }
+
     /// An empty drawing with the standard tables (inch-based, like acad.dwt-style defaults).
     pub fn new_imperial() -> Self {
         let mut d = Drawing::bare();
