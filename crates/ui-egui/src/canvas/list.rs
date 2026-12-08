@@ -180,10 +180,18 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
         }
     }
     let space = st.space.clone();
-    app.canvas.list = Some(cadcraft_render::build_cached(&st.doc, &space, &opts, &mut app.canvas.build_cache));
+    // Built into the list it replaces: the start an edit left alone stays, and the GPU mesh of
+    // that start too (see `draw_list_gpu`).
+    let old = app.canvas.list.take();
+    let had = old.is_some();
+    let mut list = old.unwrap_or_default();
+    let from = cadcraft_render::build_cached_into(&st.doc, &space, &opts, &mut app.canvas.build_cache, &mut list);
+    let was = app.canvas.list_gen;
+    app.canvas.list_gen = was.wrapping_add(1);
+    app.canvas.mesh_same = app.canvas.mesh_same.filter(|(g, _)| had && *g == was).map(|(_, n)| (app.canvas.list_gen, n.min(from)));
+    app.canvas.list = Some(list);
     app.canvas.key = key;
     app.canvas.window = opts.view;
-    app.canvas.list_gen = app.canvas.list_gen.wrapping_add(1);
     app.canvas.build_ms = crate::now_ms() - t0;
 }
 

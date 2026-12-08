@@ -283,17 +283,34 @@ pub(super) fn list_mesh_key(key: &ListKey, list_gen: u64, origin: Vec2, bg: Rgb,
 pub(super) fn draw_list_gpu(c: &mut CanvasState, p: &egui::Painter, xf: &Xf, bg: Rgb, lwdisplay: bool) {
     let Some(list) = &c.list else { return };
     let view_height = f64::from(xf.rect.height()) / xf.scale.max(1e-300);
-    let reuse = c.mesh_key == Some(list_mesh_key(&c.key, c.list_gen, c.mesh_origin, bg, lwdisplay))
-        && crate::gpu::origin_usable(c.mesh_origin, &list.bounds, xf.center, view_height);
+    // The mesh's origin stays while it keeps its precision here, also for an edited list (whose
+    // mesh then keeps what came before the edit).
+    let reuse = c.mesh_key.is_some() && c.mesh_look == Some((bg, lwdisplay)) && crate::gpu::origin_usable(c.mesh_origin, &list.bounds, xf.center, view_height);
     let origin = if reuse { c.mesh_origin } else { crate::gpu::choose_origin(&list.bounds, xf.center, view_height) };
     let key = list_mesh_key(&c.key, c.list_gen, origin, bg, lwdisplay);
     if c.mesh_key != Some(key) {
         let t0 = crate::now_ms();
-        let mesh = crate::gpu::build_mesh(list, origin, bg, lwdisplay);
+        // The start of the list that the mesh on the GPU was made from, if the GPU has taken it.
+        let same = match c.mesh_same {
+            Some((g, n)) if reuse && g == c.list_gen && c.mesh_slot.lock().is_ok_and(|s| s.is_none()) => n,
+            _ => 0,
+        };
+        let resident = c.mesh_key.map(|key| crate::gpu::Resident { key, marks: &c.mesh_marks, breaks: &c.mesh_breaks });
+        let mesh = resident
+            .filter(|_| same > 0)
+            .and_then(|r| crate::gpu::build_mesh_from(list, &r, same, origin, bg, lwdisplay))
+            .unwrap_or_else(|| crate::gpu::build_mesh(list, origin, bg, lwdisplay));
+        let kept = c.infinite.iter().take_while(|i| **i < same.min(list.prims.len())).count();
+        c.infinite.truncate(kept);
+        let tail = list.prims.iter().enumerate().skip(same.min(list.prims.len()));
+        c.infinite.extend(tail.filter(|(_, pr)| matches!(pr.kind, Kind::Infinite { .. })).map(|(i, _)| i));
+        c.mesh_marks = mesh.marks.clone();
+        c.mesh_breaks = mesh.breaks.clone();
+        c.mesh_look = Some((bg, lwdisplay));
+        c.mesh_same = Some((c.list_gen, usize::MAX));
         if let Ok(mut slot) = c.mesh_slot.lock() {
             *slot = Some(mesh);
         }
-        c.infinite = list.prims.iter().enumerate().filter(|(_, pr)| matches!(pr.kind, Kind::Infinite { .. })).map(|(i, _)| i).collect();
         c.mesh_key = Some(key);
         c.mesh_origin = origin;
         c.mesh_ms = crate::now_ms() - t0;
