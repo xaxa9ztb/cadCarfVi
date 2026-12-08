@@ -10,8 +10,10 @@
 //! What it reuses is drawn exactly as a full build would draw it: the cache is dropped and every
 //! object drawn again whenever anything besides the model-space objects that a model-space
 //! object draws from changed ([`Drawing::draws_model_like`]), or the options did. The cache holds
-//! the drawing it was built from, so the chunks and objects it compares by address stay alive and
-//! their addresses cannot be reused by others. A list near the build's budgets
+//! a copy of the entity store it was built from (a copy of chunk pointers), so the chunks and
+//! objects it compares by address stay alive, their addresses cannot be reused by others, and an
+//! edit of the drawing, even in place, copies the chunk and the object it changes. It holds the
+//! rest of the drawing apart, not the drawing itself, which stays editable in place. A list near the build's budgets
 //! ([`MAX_DISPLAY_POINTS`], [`MAX_DISPLAY_PRIMS`], [`MAX_BLOCK_EXPANSION`], [`MAX_DASH_ELEMENTS`]),
 //! where what one object draws can depend on what the others spent, is built the usual way.
 
@@ -55,7 +57,9 @@ impl BuildCache {
 }
 
 struct Inner {
-    doc: Arc<Drawing>,
+    /// The drawing built from, without its model-space objects (they are in `model`).
+    tables: Drawing,
+    model: cadcraft_doc::EntityStore,
     opts: Options,
     parts: Vec<Part>,
 }
@@ -86,16 +90,15 @@ struct Span {
 
 /// [`crate::build`] for the screen, reusing what `cache` kept from the previous build. Model
 /// space without a plot style table goes through the cache; anything else is built the usual way.
-pub fn build_cached(doc: &Arc<Drawing>, space: &Space, opts: &Options, cache: &mut BuildCache) -> DisplayList {
-    let d: &Drawing = doc;
+pub fn build_cached(d: &Drawing, space: &Space, opts: &Options, cache: &mut BuildCache) -> DisplayList {
     if *space != Space::Model || style_table(d, space, opts, false).is_some() || opts.cancelled() {
         cache.clear();
         cache.last = Reuse { full: true, ..Reuse::default() };
         return crate::build(d, space, opts);
     }
     let opts = with_point_view(d, space, opts);
-    let old = cache.inner.take().filter(|i| same_options(d, &i.opts, &opts) && i.doc.draws_model_like(d));
-    match build_parts(doc, &opts, old) {
+    let old = cache.inner.take().filter(|i| same_options(d, &i.opts, &opts) && i.tables.draws_model_like(d));
+    match build_parts(d, &opts, old) {
         Some((inner, reuse)) if !opts.cancelled() => match join(&inner.parts) {
             Some(list) => {
                 cache.inner = Some(inner);
@@ -143,12 +146,11 @@ enum Source {
 /// The parts of the new list: chunks the store still shares are taken whole, others are put
 /// together from copied and newly drawn objects. `None` when the list would come near the
 /// build's budgets.
-fn build_parts(doc: &Arc<Drawing>, opts: &Options, old: Option<Inner>) -> Option<(Inner, Reuse)> {
-    let d: &Drawing = doc;
-    // The old drawing stays alive until the new parts are made: while it does, an address the
-    // old parts recorded can only belong to the same chunk or object.
-    let (_old_doc, mut old_parts): (Option<Arc<Drawing>>, Vec<Option<Part>>) = match old {
-        Some(Inner { doc, parts, .. }) => (Some(doc), parts.into_iter().map(Some).collect()),
+fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner, Reuse)> {
+    // The old store stays alive until the new parts are made: while it does, an address the old
+    // parts recorded can only belong to the same chunk or object.
+    let (_old_model, mut old_parts): (Option<cadcraft_doc::EntityStore>, Vec<Option<Part>>) = match old {
+        Some(Inner { model, parts, .. }) => (Some(model), parts.into_iter().map(Some).collect()),
         None => (None, Vec::new()),
     };
     let by_key: HashMap<usize, usize> = old_parts.iter().enumerate().filter_map(|(i, p)| Some((p.as_ref()?.key, i))).collect();
@@ -223,7 +225,9 @@ fn build_parts(doc: &Arc<Drawing>, opts: &Options, old: Option<Inner>) -> Option
     if points >= MAX_DISPLAY_POINTS / 2 || prims >= MAX_DISPLAY_PRIMS / 2 || expanded >= MAX_BLOCK_EXPANSION / 2 || dashes >= MAX_DASH_ELEMENTS / 2 {
         return None;
     }
-    Some((Inner { doc: doc.clone(), opts: opts.clone(), parts }, reuse))
+    let mut tables = d.clone();
+    let model = std::mem::take(&mut tables.model);
+    Some((Inner { tables, model, opts: opts.clone(), parts }, reuse))
 }
 
 /// Draw each of `ents` into a list of its own, with the dash pattern elements it laid out.
@@ -434,6 +438,25 @@ mod tests {
         // either way the list is the one a full build makes.
         let r = check(&start, &mut cache);
         assert!(!r.full && r.drawn < total, "undo: {r:?}");
+    }
+
+    #[test]
+    fn an_edit_in_place_is_seen() {
+        // The drawing is edited where it is, not copied as undo copies it: the object changed is
+        // still drawn again, and the drawing's own address does not change for the cache.
+        let (mut d, first) = drawing();
+        let mut cache = BuildCache::default();
+        build_cached(&d, &Space::Model, &opts(), &mut cache);
+        let at = std::ptr::addr_of!(d) as usize;
+        d.model.modify(first, |e| {
+            if let EntityKind::Line(l) = &mut e.kind {
+                l.b = Vec3::new(-7.0, 1.0, 0.0);
+            }
+        });
+        assert_eq!(std::ptr::addr_of!(d) as usize, at);
+        let cached = build_cached(&d, &Space::Model, &opts(), &mut cache);
+        assert_eq!(cache.last.drawn, 1);
+        assert_eq!(cached.verts, crate::build(&d, &Space::Model, &opts()).verts);
     }
 
     #[test]
