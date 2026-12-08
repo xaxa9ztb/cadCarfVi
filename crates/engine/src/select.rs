@@ -229,6 +229,32 @@ pub fn entity_distance(d: &Drawing, e: &Entity, p: Vec2, tol: f64) -> f64 {
 /// entity ([`hit_polylines_in`]).
 fn entity_distance_in<'a>(d: &'a Drawing, e: &Entity, view: &mut ViewportBounds<'a>, p: Vec2, tol: f64) -> f64 {
     let polys = hit_polylines_in(d, e, view, tol, true);
+    distance_along(d, e, view, p, tol, &polys)
+}
+
+/// Whether working out `e`'s hit polylines draws it (and is worth keeping, see
+/// [`SpatialIndex::hit_polylines`]).
+fn costly_to_hit(e: &Entity) -> bool {
+    match &e.kind {
+        EntityKind::Dimension(_) | EntityKind::MLeader(_) | EntityKind::Insert(_) => true,
+        EntityKind::Hatch(h) => !h.solid && h.gradient.is_none() && !h.pattern.eq_ignore_ascii_case("SOLID"),
+        _ => draws_a_block(e),
+    }
+}
+
+/// [`entity_distance_in`] for `e`, an object of the index `ix`: the hit polylines of a costly
+/// object seen whole (no viewport freezing layers) come from the index's cache. `checked` says
+/// whether this pick has made sure the cache fits the drawing yet.
+fn entity_distance_ix<'a>(d: &'a Drawing, e: &std::sync::Arc<Entity>, ix: &SpatialIndex, checked: &std::cell::Cell<bool>, view: &mut ViewportBounds<'a>, p: Vec2, tol: f64) -> f64 {
+    if !costly_to_hit(e) || !view.frozen().is_empty() {
+        return entity_distance_in(d, e, view, p, tol);
+    }
+    let polys = ix.hit_polylines(d, e, tol, !checked.replace(true), || hit_polylines_in(d, e, &mut ViewportBounds::new(&[]), tol, true));
+    distance_along(d, e, view, p, tol, &polys)
+}
+
+/// [`entity_distance_in`] given `e`'s hit polylines.
+fn distance_along(d: &Drawing, e: &Entity, view: &ViewportBounds<'_>, p: Vec2, tol: f64, polys: &[Vec<Vec2>]) -> f64 {
     let mut best = polys.iter().map(|pl| dist_to_polyline(pl, p)).fold(f64::INFINITY, f64::min);
     let filled = matches!(e.kind, EntityKind::Text(_) | EntityKind::MText(_) | EntityKind::AttDef(_) | EntityKind::Table(_))
         || matches!(e.kind, EntityKind::Tolerance(_));
@@ -612,6 +638,14 @@ pub(crate) fn pick_scanning(
             && (is_infinite(e) || touch_box_in(d, e, known, view).expand(aperture).intersects(&probe))
             && entity_distance_in(d, e, view, p, aperture / 4.0) <= aperture
     };
+    // The index's objects: their costly hit polylines are kept between picks.
+    let checked = std::cell::Cell::new(false);
+    let hit_ix = |ix: &SpatialIndex, e: &std::sync::Arc<Entity>, known: Option<Bounds2>| {
+        let view = &mut *view.borrow_mut();
+        selectable(d, e, frozen)
+            && (is_infinite(e) || touch_box_in(d, e, known, view).expand(aperture).intersects(&probe))
+            && entity_distance_ix(d, e, ix, &checked, view, p, aperture / 4.0) <= aperture
+    };
     // Candidates come topmost first: the first within the aperture is the one.
     let topmost = |ix: &SpatialIndex, cands: Vec<u32>, below: u32| {
         cands
@@ -619,7 +653,7 @@ pub(crate) fn pick_scanning(
             .rev()
             .filter(|i| *i < below)
             .filter_map(|i| ix.entity(i).map(|e| (e, ix.bounds(i))))
-            .find(|(e, b)| hit(e, Some(*b)))
+            .find(|(e, b)| hit_ix(ix, e, Some(*b)))
             .map(|(e, _)| e.handle)
     };
     if let Some(ix) = ix {
@@ -630,7 +664,7 @@ pub(crate) fn pick_scanning(
             // the tree's candidates only to test the ones below those already examined.
             Some(None) => {
                 if let Some(mut top) = ix.top_down(&query, true, budget) {
-                    if let Some((_, e, _)) = top.by_ref().find(|(_, e, b)| hit(e, Some(*b))) {
+                    if let Some((_, e, _)) = top.by_ref().find(|(_, e, b)| hit_ix(ix, e, Some(*b))) {
                         return Some(e.handle);
                     }
                     let floor = top.floor();
