@@ -131,6 +131,13 @@ pub struct CanvasState {
     mesh_key: Option<u64>,
     mesh_slot: crate::gpu::MeshSlot,
     mesh_origin: Vec2,
+    /// The background and lineweight display the mesh was made with, and its marks and breaks
+    /// (see [`crate::gpu::MeshData::marks`]): what an edit's mesh needs to keep its start.
+    mesh_look: Option<(cadcraft_color::Rgb, bool)>,
+    mesh_marks: Vec<crate::gpu::Mark>,
+    mesh_breaks: Vec<[usize; 3]>,
+    /// `(g, n)`: list `g` (a `list_gen`) starts with the `n` primitives the mesh was made from.
+    mesh_same: Option<(u64, usize)>,
     /// The dragged objects of a MOVE/COPY/ROTATE/SCALE preview, uploaded once per drag (see
     /// [`draw_drag_gpu`]).
     drag_key: Option<u64>,
@@ -271,6 +278,10 @@ impl CanvasState {
     fn install(&mut self, key: ListKey, window: Option<Bounds2>, built: rebuild::Built) {
         self.list_gen = self.list_gen.wrapping_add(1);
         if let Some(m) = built.mesh {
+            self.mesh_marks = m.data.marks.clone();
+            self.mesh_breaks = m.data.breaks.clone();
+            self.mesh_look = Some((m.bg, m.lwdisplay));
+            self.mesh_same = Some((self.list_gen, usize::MAX));
             if let Ok(mut slot) = self.mesh_slot.lock() {
                 *slot = Some(m.data);
             }

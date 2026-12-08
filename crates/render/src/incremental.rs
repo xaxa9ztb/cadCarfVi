@@ -19,7 +19,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use super::display::{DisplayList, Kind};
 use super::draw::entity;
@@ -62,10 +62,18 @@ struct Inner {
     model: cadcraft_doc::EntityStore,
     opts: Options,
     parts: Vec<Part>,
+    /// The list last handed out: each part's serial and where it ended there (primitives, points,
+    /// triangle corners, images). The next build into that list keeps the parts that did not
+    /// change at its start and rewrites it from the first that did.
+    joined: Vec<(u64, [usize; 4])>,
 }
+
+/// Numbers parts as they are made: a part kept whole keeps its number.
+static NEXT_PART: AtomicU64 = AtomicU64::new(1);
 
 /// The list of one store chunk and where each of its objects' primitives end.
 struct Part {
+    serial: u64,
     key: usize,
     list: DisplayList,
     spans: Vec<Span>,
@@ -91,30 +99,36 @@ struct Span {
 /// [`crate::build`] for the screen, reusing what `cache` kept from the previous build. Model
 /// space without a plot style table goes through the cache; anything else is built the usual way.
 pub fn build_cached(d: &Drawing, space: &Space, opts: &Options, cache: &mut BuildCache) -> DisplayList {
+    let mut list = DisplayList::default();
+    build_cached_into(d, space, opts, cache, &mut list);
+    list
+}
+
+/// [`build_cached`] into `list`, the list the last build with `cache` made (or any other list,
+/// which is then replaced): the primitives at its start that the build did not change stay where
+/// they are, and the rest is written again. Returns where the list changed: the index of its
+/// first primitive that is not as it was (0 when it is a new list).
+pub fn build_cached_into(d: &Drawing, space: &Space, opts: &Options, cache: &mut BuildCache, list: &mut DisplayList) -> usize {
     if *space != Space::Model || style_table(d, space, opts, false).is_some() || opts.cancelled() {
         cache.clear();
         cache.last = Reuse { full: true, ..Reuse::default() };
-        return crate::build(d, space, opts);
+        *list = crate::build(d, space, opts);
+        return 0;
     }
     let opts = with_point_view(d, space, opts);
     let old = cache.inner.take().filter(|i| same_options(d, &i.opts, &opts) && i.tables.draws_model_like(d));
-    match build_parts(d, &opts, old) {
-        Some((inner, reuse)) if !opts.cancelled() => match join(&inner.parts) {
-            Some(list) => {
-                cache.inner = Some(inner);
-                cache.last = reuse;
-                list
-            }
-            None => {
-                cache.last = Reuse { full: true, ..Reuse::default() };
-                crate::build(d, space, &opts)
-            }
-        },
-        _ => {
-            cache.last = Reuse { full: true, ..Reuse::default() };
-            crate::build(d, space, &opts)
-        }
+    let joined = old.as_ref().map(|i| i.joined.clone()).unwrap_or_default();
+    if let Some((mut inner, reuse)) = build_parts(d, &opts, old).filter(|_| !opts.cancelled())
+        && let Some((from, joined)) = join_into(&inner.parts, &joined, list)
+    {
+        inner.joined = joined;
+        cache.inner = Some(inner);
+        cache.last = reuse;
+        return from;
     }
+    cache.last = Reuse { full: true, ..Reuse::default() };
+    *list = crate::build(d, space, &opts);
+    0
 }
 
 /// Whether two builds' options draw model-space objects the same. The view height only counts
@@ -196,7 +210,8 @@ fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner
             parts.push(p);
             continue;
         }
-        let mut part = Part { key: *key, list: DisplayList::default(), spans: Vec::with_capacity(items.len()) };
+        let serial = NEXT_PART.fetch_add(1, Ordering::Relaxed);
+        let mut part = Part { serial, key: *key, list: DisplayList::default(), spans: Vec::with_capacity(items.len()) };
         for (e, src) in items.iter().zip(plan.unwrap_or_default()) {
             let ent = Arc::as_ptr(e) as usize;
             match src {
@@ -227,7 +242,7 @@ fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner
     }
     let mut tables = d.clone();
     let model = std::mem::take(&mut tables.model);
-    Some((Inner { tables, model, opts: opts.clone(), parts }, reuse))
+    Some((Inner { tables, model, opts: opts.clone(), parts, joined: Vec::new() }, reuse))
 }
 
 /// Draw each of `ents` into a list of its own, with the dash pattern elements it laid out.
@@ -327,25 +342,45 @@ fn append_prims(dst: &mut DisplayList, src: &DisplayList, range: (usize, usize),
     Some(())
 }
 
-/// The whole list, the parts in store order.
-fn join(parts: &[Part]) -> Option<DisplayList> {
-    let mut list = DisplayList::default();
-    list.prims.reserve(parts.iter().map(|p| p.list.prims.len()).sum());
-    list.verts.reserve(parts.iter().map(|p| p.list.verts.len()).sum());
-    list.tris.reserve(parts.iter().map(|p| p.list.tris.len()).sum());
-    for p in parts {
-        append_prims(&mut list, &p.list, (0, p.list.prims.len()), (0, 0, 0))?;
+/// Write `parts` into `list`, the list `joined` describes (else a list to replace): the parts at
+/// its start that are the same as there stay, the others are written after them. Returns the
+/// index of the first primitive written and where each part ends now.
+fn join_into(parts: &[Part], joined: &[(u64, [usize; 4])], list: &mut DisplayList) -> Option<(usize, Vec<(u64, [usize; 4])>)> {
+    let ends = |l: &DisplayList| [l.prims.len(), l.verts.len(), l.tris.len(), l.images.len()];
+    let mut kept = 0;
+    if joined.last().map_or(list.prims.is_empty() && list.verts.is_empty() && list.tris.is_empty(), |(_, e)| *e == ends(list)) {
+        kept = parts.iter().zip(joined).take_while(|(p, (serial, _))| p.serial == *serial).count();
+    }
+    let base = kept.checked_sub(1).and_then(|i| joined.get(i)).map_or([0; 4], |(_, e)| *e);
+    if kept == 0 {
+        *list = DisplayList::default();
+    } else {
+        list.prims.truncate(base[0]);
+        list.verts.truncate(base[1]);
+        list.tris.truncate(base[2]);
+        list.images.truncate(base[3]);
+    }
+    let mut out: Vec<(u64, [usize; 4])> = joined.get(..kept)?.to_vec();
+    let rest = parts.get(kept..)?;
+    list.prims.reserve(rest.iter().map(|p| p.list.prims.len()).sum());
+    list.verts.reserve(rest.iter().map(|p| p.list.verts.len()).sum());
+    list.tris.reserve(rest.iter().map(|p| p.list.tris.len()).sum());
+    for p in rest {
+        append_prims(list, &p.list, (0, p.list.prims.len()), (0, 0, 0))?;
         list.verts.extend_from_slice(&p.list.verts);
         list.tris.extend_from_slice(&p.list.tris);
         list.images.extend(p.list.images.iter().cloned());
-        for s in &p.spans {
-            list.bounds = list.bounds.union(&s.bounds);
-            list.expanded = list.expanded.saturating_add(s.expanded);
-            list.undashed = list.undashed.saturating_add(s.undashed);
-            list.truncated |= s.truncated;
-        }
+        out.push((p.serial, ends(list)));
     }
-    Some(list)
+    // What the whole list says of itself comes from every part, kept or written.
+    (list.bounds, list.expanded, list.undashed, list.truncated) = (Bounds2::EMPTY, 0, 0, false);
+    for s in parts.iter().flat_map(|p| &p.spans) {
+        list.bounds = list.bounds.union(&s.bounds);
+        list.expanded = list.expanded.saturating_add(s.expanded);
+        list.undashed = list.undashed.saturating_add(s.undashed);
+        list.truncated |= s.truncated;
+    }
+    Some((base[0], out))
 }
 
 #[cfg(test)]
@@ -438,6 +473,26 @@ mod tests {
         // either way the list is the one a full build makes.
         let r = check(&start, &mut cache);
         assert!(!r.full && r.drawn < total, "undo: {r:?}");
+    }
+
+    #[test]
+    fn a_list_built_in_place_keeps_what_comes_before_an_edit() {
+        let (d, _) = drawing();
+        let mut cache = BuildCache::default();
+        let mut list = DisplayList::default();
+        assert_eq!(build_cached_into(&d, &Space::Model, &opts(), &mut cache, &mut list), 0);
+        // An object added at the end leaves the start of the list as it was.
+        let mut next = d.clone();
+        next.add(&Space::Model, Common::default(), EntityKind::Line(Line { a: Vec3::ZERO, b: Vec3::new(-4.0, -4.0, 0.0) })).unwrap();
+        let before = list.prims.len();
+        let from = build_cached_into(&next, &Space::Model, &opts(), &mut cache, &mut list);
+        assert!(from > 0 && from <= before, "{from} of {before}");
+        let full = crate::build(&next, &Space::Model, &opts());
+        assert_eq!((&list.prims, &list.verts, &list.tris, list.bounds), (&full.prims, &full.verts, &full.tris, full.bounds));
+        // A list that is not the one the cache made is replaced whole.
+        let mut other = DisplayList::default();
+        assert_eq!(build_cached_into(&d, &Space::Model, &opts(), &mut cache, &mut other), 0);
+        assert_eq!(other.verts, crate::build(&d, &Space::Model, &opts()).verts);
     }
 
     #[test]

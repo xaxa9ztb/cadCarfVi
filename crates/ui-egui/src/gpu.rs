@@ -106,16 +106,38 @@ pub struct MeshData {
     /// Draw-order breaks, one before each wipeout mask: the fill vertices, line vertices and
     /// quad instances drawn before it. Each group is drawn fills, lines, quads in turn.
     pub breaks: Vec<[usize; 3]>,
+    /// Where the mesh can be cut, in primitive order (see [`Mark`]). Each piece between two marks
+    /// goes into buffers of its own, so a later mesh can keep the buffers before a mark and
+    /// replace only those after it (see [`build_mesh_from`]).
+    pub marks: Vec<Mark>,
+    /// For a mesh made by [`build_mesh_from`]: the mesh it continues (its key) and the mark it
+    /// starts at. The arrays above then hold only what comes after that mark.
+    keep: Option<(u64, usize)>,
     /// The vertex buffers already created from this data (see [`MeshData::upload_now`]); the
     /// paint callback then only swaps them in.
     uploaded: Option<Uploaded>,
 }
+
+/// A place where a mesh can be cut: after primitive `prims` of its list, with `ends` fill
+/// vertices, line vertices and quad instances before it, and `breaks` of the mesh's breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub prims: usize,
+    pub ends: [usize; 3],
+    pub breaks: usize,
+}
+
+/// Vertices and instances (all three arrays together) between two [`Mark`]s: about 3 MB.
+const MARK_EVERY: usize = 1 << 18;
 
 /// GPU buffers made ahead of the frame that draws them.
 struct Uploaded {
     lines: Vec<Batch>,
     tris: Vec<Batch>,
     quads: Vec<Batch>,
+    /// For each of the mesh's own marks (those after the one it starts at): the fill, line and
+    /// quad buffers before it.
+    cuts: Vec<[usize; 3]>,
 }
 
 impl MeshData {
@@ -124,11 +146,17 @@ impl MeshData {
     /// background rebuild does off the UI thread (see `canvas::rebuild`).
     pub fn upload_now(&mut self, device: &wgpu::Device) {
         let usage = wgpu::BufferUsages::VERTEX;
-        self.uploaded = Some(Uploaded {
-            lines: upload(device, "cad_lines", &self.lines, VERTEX_SIZE, usage),
-            tris: upload(device, "cad_fills", &self.tris, VERTEX_SIZE, usage),
-            quads: upload(device, "cad_quads", &self.quads, INSTANCE_SIZE, usage),
-        });
+        let (first, base) = match self.keep {
+            Some((_, j)) => (j + 1, self.marks.get(j).map_or([0; 3], |m| m.ends)),
+            None => (0, [0; 3]),
+        };
+        let own = self.marks.get(first..).unwrap_or_default();
+        let at = |i: usize| own.iter().map(|m| m.ends[i].saturating_sub(base[i])).collect::<Vec<_>>();
+        let (tris, tri_cuts) = upload(device, "cad_fills", &self.tris, VERTEX_SIZE, usage, &at(0));
+        let (lines, line_cuts) = upload(device, "cad_lines", &self.lines, VERTEX_SIZE, usage, &at(1));
+        let (quads, quad_cuts) = upload(device, "cad_quads", &self.quads, INSTANCE_SIZE, usage, &at(2));
+        let cuts = tri_cuts.iter().zip(&line_cuts).zip(&quad_cuts).map(|((t, l), q)| [*t, *l, *q]).collect();
+        self.uploaded = Some(Uploaded { lines, tris, quads, cuts });
         self.lines = Vec::new();
         self.tris = Vec::new();
         self.quads = Vec::new();
@@ -193,9 +221,41 @@ const PRIMS_PER_ASK: usize = 64;
 /// `cancelled` is asked before each [`PRIMS_PER_ASK`] primitives, both while they are counted and
 /// while they are converted; once it answers true the part made so far is thrown away and the
 /// result is `None`. A list of no primitives is never asked.
-pub fn build_mesh_until(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisplay: bool, mut cancelled: impl FnMut() -> bool) -> Option<MeshData> {
-    let (mut lines, mut quads) = (0usize, 0usize);
-    for (i, prim) in list.prims.iter().enumerate() {
+pub fn build_mesh_until(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisplay: bool, cancelled: impl FnMut() -> bool) -> Option<MeshData> {
+    build_mesh_tail(list, None, origin, bg, lwdisplay, cancelled)
+}
+
+/// The mesh that already sits on the GPU, for [`build_mesh_from`] to continue.
+pub struct Resident<'a> {
+    /// Its key ([`CanvasCallback::key`]); the layer must still hold it.
+    pub key: u64,
+    pub marks: &'a [Mark],
+    pub breaks: &'a [[usize; 3]],
+}
+
+/// The mesh of `list` (as [`build_mesh`]) that keeps the GPU buffers of `resident` before its last
+/// mark at or before primitive `same` and converts only the primitives after that mark: `list`'s
+/// first `same` primitives are those `resident` was made from, converted at the same `origin`,
+/// `bg` and `lwdisplay`. `None` when no mark lies that early; the caller then builds it whole.
+pub fn build_mesh_from(list: &DisplayList, resident: &Resident, same: usize, origin: Vec2, bg: Rgb, lwdisplay: bool) -> Option<MeshData> {
+    let j = resident.marks.iter().rposition(|m| m.prims <= same.min(list.prims.len()))?;
+    let mark = resident.marks.get(j)?;
+    let mut m = build_mesh_tail(list, Some(mark), origin, bg, lwdisplay, || false)?;
+    let mut marks = resident.marks.get(..=j)?.to_vec();
+    marks.append(&mut m.marks);
+    let mut breaks = resident.breaks.get(..mark.breaks)?.to_vec();
+    breaks.append(&mut m.breaks);
+    (m.marks, m.breaks, m.keep) = (marks, breaks, Some((resident.key, j)));
+    Some(m)
+}
+
+/// [`build_mesh_until`] from `start` on: the arrays hold the primitives after `start`, and the
+/// breaks and marks count from the start of the list (marks after `start` only).
+fn build_mesh_tail(list: &DisplayList, start: Option<&Mark>, origin: Vec2, bg: Rgb, lwdisplay: bool, mut cancelled: impl FnMut() -> bool) -> Option<MeshData> {
+    let start = start.copied().unwrap_or(Mark { prims: 0, ends: [0; 3], breaks: 0 });
+    let prims = list.prims.get(start.prims..)?;
+    let (mut lines, mut tris, mut quads) = (0usize, 0usize, 0usize);
+    for (i, prim) in prims.iter().enumerate() {
         if i.is_multiple_of(PRIMS_PER_ASK) && cancelled() {
             return None;
         }
@@ -204,19 +264,29 @@ pub fn build_mesh_until(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisplay: bo
             Kind::Polyline if wide_width(prim.lw, lwdisplay).is_some() => quads = quads.saturating_add(n.saturating_sub(1)),
             Kind::Polyline => lines = lines.saturating_add(n.saturating_sub(1).saturating_mul(2)),
             Kind::Point => quads = quads.saturating_add(n.min(1)),
+            Kind::Tris | Kind::Mask => tris = tris.saturating_add(n / 3 * 3),
             _ => {}
         }
     }
     let mut m = MeshData {
         lines: Vec::with_capacity(lines.saturating_mul(VERTEX_SIZE)),
-        tris: Vec::with_capacity(list.tris.len().saturating_mul(VERTEX_SIZE)),
+        tris: Vec::with_capacity(tris.saturating_mul(VERTEX_SIZE)),
         quads: Vec::with_capacity(quads.saturating_mul(INSTANCE_SIZE)),
         breaks: Vec::new(),
+        marks: Vec::new(),
+        keep: None,
         uploaded: None,
     };
-    for (i, prim) in list.prims.iter().enumerate() {
+    let at = |m: &MeshData| [start.ends[0] + m.tri_vertices(), start.ends[1] + m.line_vertices(), start.ends[2] + m.quad_instances()];
+    let mut last = start.ends;
+    for (i, prim) in prims.iter().enumerate() {
         if i.is_multiple_of(PRIMS_PER_ASK) && cancelled() {
             return None;
+        }
+        let now = at(&m);
+        if i > 0 && now.iter().zip(&last).map(|(a, b)| a - b).sum::<usize>() >= MARK_EVERY {
+            m.marks.push(Mark { prims: start.prims + i, ends: now, breaks: start.breaks + m.breaks.len() });
+            last = now;
         }
         let col = premultiplied(prim.display_rgb(bg), prim.alpha());
         let pts = list.points(prim);
@@ -246,7 +316,7 @@ pub fn build_mesh_until(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisplay: bo
                 }
             }
             Kind::Mask => {
-                m.breaks.push([m.tri_vertices(), m.line_vertices(), m.quad_instances()]);
+                m.breaks.push(at(&m));
                 for t in pts.as_chunks::<3>().0 {
                     for q in t {
                         push_vertex(&mut m.tris, rel(*q, origin), [bg.0, bg.1, bg.2, 255]);
@@ -480,6 +550,9 @@ struct Layer {
     tris: Vec<Batch>,
     quads: Vec<Batch>,
     breaks: Vec<[usize; 3]>,
+    /// For each mark of the mesh held ([`MeshData::marks`]): the fill, line and quad buffers
+    /// before it.
+    cuts: Vec<[usize; 3]>,
 }
 
 struct Resources {
@@ -629,7 +702,7 @@ impl Resources {
                 layout: &bgl,
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }],
             });
-            Layer { uniform, bind_group, key: None, uploads: 0, lines: Vec::new(), tris: Vec::new(), quads: Vec::new(), breaks: Vec::new() }
+            Layer { uniform, bind_group, key: None, uploads: 0, lines: Vec::new(), tris: Vec::new(), quads: Vec::new(), breaks: Vec::new(), cuts: Vec::new() }
         };
         // A render pass with a stencil buffer needs every pipeline to name its format; only the
         // clipped-viewport pipelines read or write it.
@@ -699,15 +772,24 @@ impl Resources {
     }
 }
 
-fn upload(device: &wgpu::Device, label: &str, bytes: &[u8], stride: usize, usage: wgpu::BufferUsages) -> Vec<Batch> {
-    bytes
-        .chunks(CHUNK * stride)
-        .filter(|c| c.len() >= stride)
-        .map(|c| Batch {
-            buffer: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: c, usage }),
-            count: u32::try_from(c.len() / stride).unwrap_or(0),
-        })
-        .collect()
+/// `bytes` in buffers of at most [`CHUNK`] elements of `stride` bytes, none of which straddles one
+/// of `cuts` (element offsets, ascending); also, for each cut, how many buffers come before it.
+fn upload(device: &wgpu::Device, label: &str, bytes: &[u8], stride: usize, usage: wgpu::BufferUsages, cuts: &[usize]) -> (Vec<Batch>, Vec<usize>) {
+    let mut batches = Vec::new();
+    let mut before = Vec::with_capacity(cuts.len());
+    let mut from = 0usize;
+    for end in cuts.iter().map(|c| c.saturating_mul(stride).min(bytes.len())).chain(std::iter::once(bytes.len())) {
+        if let Some(piece) = bytes.get(from..end.max(from)) {
+            batches.extend(piece.chunks(CHUNK * stride).filter(|c| c.len() >= stride).map(|c| Batch {
+                buffer: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: c, usage }),
+                count: u32::try_from(c.len() / stride).unwrap_or(0),
+            }));
+        }
+        before.push(batches.len());
+        from = end.max(from);
+    }
+    before.pop();
+    (batches, before)
 }
 
 /// GPU trouble wgpu reported: uncaptured errors (validation, out of memory) and the device being
@@ -815,8 +897,26 @@ impl egui_wgpu::CallbackTrait for CanvasCallback {
                 if m.uploaded.is_none() {
                     m.upload_now(device);
                 }
-                if let Some(u) = m.uploaded {
-                    (res.lines, res.tris, res.quads) = (u.lines, u.tris, u.quads);
+                match (m.uploaded, m.keep) {
+                    (Some(u), None) => (res.lines, res.tris, res.quads, res.cuts) = (u.lines, u.tris, u.quads, u.cuts),
+                    // The buffers before mark `j` of the mesh this one continues stay.
+                    (Some(u), Some((key, j))) if res.key == Some(key) && j < res.cuts.len() => {
+                        let base = res.cuts.get(j).copied().unwrap_or_default();
+                        res.tris.truncate(base[0]);
+                        res.lines.truncate(base[1]);
+                        res.quads.truncate(base[2]);
+                        res.cuts.truncate(j + 1);
+                        res.cuts.extend(u.cuts.iter().map(|c| [c[0] + base[0], c[1] + base[1], c[2] + base[2]]));
+                        res.tris.extend(u.tris);
+                        res.lines.extend(u.lines);
+                        res.quads.extend(u.quads);
+                    }
+                    // Not the mesh it continues (the canvas only continues the one the layer
+                    // holds): draw nothing rather than a wrong drawing.
+                    _ => {
+                        log::warn!("gpu canvas: a partial mesh did not match the one on the GPU");
+                        (res.lines, res.tris, res.quads, res.cuts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                    }
                 }
                 res.breaks = m.breaks;
                 res.key = Some(self.key);
@@ -1245,6 +1345,45 @@ mod tests {
         assert_eq!(m.tri_vertices(), 3);
         assert_eq!(&m.tris[8..12], &[10, 20, 30, 255], "the mask takes the background colour");
         assert_eq!(m.quad_instances(), 1);
+    }
+
+    #[test]
+    fn a_mesh_continued_from_a_mark_is_the_mesh_built_whole() {
+        // Long polylines (some wide), with a wipeout now and then: enough for several marks.
+        let p = |kind, start, len, lw| DPrim { handle: Handle(1), color: Rgb(200, 100, 50), aci7: false, lw, transparency: 0, kind, start, len };
+        let mut l = DisplayList::default();
+        for i in 0..1000 {
+            let start = u32::try_from(l.verts.len()).unwrap_or(u32::MAX);
+            l.verts.extend((0..1000).map(|k| Vec2::new(f64::from(k), f64::from(i))));
+            l.prims.push(p(Kind::Polyline, start, 1000, if i % 7 == 0 { 0.5 } else { 0.0 }));
+            if i % 100 == 50 {
+                let t = u32::try_from(l.tris.len()).unwrap_or(u32::MAX);
+                l.tris.extend([Vec2::new(0.0, 0.0), Vec2::new(9.0, 0.0), Vec2::new(0.0, 9.0)]);
+                l.prims.push(p(Kind::Mask, t, 3, 0.0));
+            }
+        }
+        let (origin, bg) = (Vec2::new(500.0, 200.0), Rgb(0, 0, 0));
+        let old = build_mesh(&l, origin, bg, true);
+        assert!(old.marks.len() > 2, "{} marks", old.marks.len());
+        // An edit three quarters of the way down: the primitives before it stay.
+        let same = l.prims.len() * 3 / 4;
+        if let Some(pr) = l.prims.get_mut(same) {
+            pr.color = Rgb(1, 2, 3);
+        }
+        l.prims.push(p(Kind::Point, 0, 1, 0.0));
+        let whole = build_mesh(&l, origin, bg, true);
+        let resident = Resident { key: 7, marks: &old.marks, breaks: &old.breaks };
+        let tail = build_mesh_from(&l, &resident, same, origin, bg, true).expect("a mark before the edit");
+        let (_, j) = tail.keep.expect("continues the old mesh");
+        let at = tail.marks.get(j).expect("the mark it starts at").ends;
+        assert!(at.iter().sum::<usize>() > 0, "keeps something");
+        assert_eq!(tail.marks, whole.marks);
+        assert_eq!(tail.breaks, whole.breaks);
+        assert_eq!(tail.tris, whole.tris[at[0] * VERTEX_SIZE..]);
+        assert_eq!(tail.lines, whole.lines[at[1] * VERTEX_SIZE..]);
+        assert_eq!(tail.quads, whole.quads[at[2] * INSTANCE_SIZE..]);
+        // No mark lies before an edit at the very start.
+        assert!(build_mesh_from(&l, &resident, 0, origin, bg, true).is_none());
     }
 
     #[test]
