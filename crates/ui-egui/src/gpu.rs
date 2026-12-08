@@ -113,6 +113,9 @@ pub struct MeshData {
     /// For a mesh made by [`build_mesh_from`]: the mesh it continues (its key) and the mark it
     /// starts at. The arrays above then hold only what comes after that mark.
     keep: Option<(u64, usize)>,
+    /// While [`MeshData::upload_some`] is part way: the next piece to upload (`uploaded` then
+    /// holds the pieces before it).
+    uploading: Option<usize>,
     /// The vertex buffers already created from this data (see [`MeshData::upload_now`]); the
     /// paint callback then only swaps them in.
     uploaded: Option<Uploaded>,
@@ -145,21 +148,47 @@ impl MeshData {
     /// buffer zero-fills and copies it: about 0.35 s for a million-primitive drawing, which a
     /// background rebuild does off the UI thread (see `canvas::rebuild`).
     pub fn upload_now(&mut self, device: &wgpu::Device) {
+        self.upload_some(device, &|| false);
+    }
+
+    /// [`MeshData::upload_now`] a piece between two marks at a time, until `out_of_time` says to
+    /// stop (asked after each piece but the last); whether every piece is uploaded. The next call
+    /// goes on where this one stopped.
+    pub fn upload_some(&mut self, device: &wgpu::Device, out_of_time: &dyn Fn() -> bool) -> bool {
+        if self.uploaded.is_some() && self.uploading.is_none() {
+            return true;
+        }
         let usage = wgpu::BufferUsages::VERTEX;
         let (first, base) = match self.keep {
             Some((_, j)) => (j + 1, self.marks.get(j).map_or([0; 3], |m| m.ends)),
             None => (0, [0; 3]),
         };
         let own = self.marks.get(first..).unwrap_or_default();
-        let at = |i: usize| own.iter().map(|m| m.ends[i].saturating_sub(base[i])).collect::<Vec<_>>();
-        let (tris, tri_cuts) = upload(device, "cad_fills", &self.tris, VERTEX_SIZE, usage, &at(0));
-        let (lines, line_cuts) = upload(device, "cad_lines", &self.lines, VERTEX_SIZE, usage, &at(1));
-        let (quads, quad_cuts) = upload(device, "cad_quads", &self.quads, INSTANCE_SIZE, usage, &at(2));
-        let cuts = tri_cuts.iter().zip(&line_cuts).zip(&quad_cuts).map(|((t, l), q)| [*t, *l, *q]).collect();
-        self.uploaded = Some(Uploaded { lines, tris, quads, cuts });
+        let totals = [self.tri_vertices(), self.line_vertices(), self.quad_instances()];
+        // Where piece `k` ends in each array (elements, from this mesh's own start).
+        let end = |k: usize, i: usize| own.get(k).map_or(totals[i], |m| m.ends[i].saturating_sub(base[i]).min(totals[i]));
+        let mut u = self.uploaded.take().unwrap_or(Uploaded { lines: Vec::new(), tris: Vec::new(), quads: Vec::new(), cuts: Vec::new() });
+        let mut k = self.uploading.take().unwrap_or(0);
+        while k <= own.len() {
+            let from = |i: usize| if k == 0 { 0 } else { end(k - 1, i) };
+            upload_piece(device, "cad_fills", self.tris.get(from(0) * VERTEX_SIZE..end(k, 0) * VERTEX_SIZE), VERTEX_SIZE, usage, &mut u.tris);
+            upload_piece(device, "cad_lines", self.lines.get(from(1) * VERTEX_SIZE..end(k, 1) * VERTEX_SIZE), VERTEX_SIZE, usage, &mut u.lines);
+            upload_piece(device, "cad_quads", self.quads.get(from(2) * INSTANCE_SIZE..end(k, 2) * INSTANCE_SIZE), INSTANCE_SIZE, usage, &mut u.quads);
+            if k < own.len() {
+                u.cuts.push([u.tris.len(), u.lines.len(), u.quads.len()]);
+            }
+            k += 1;
+            if k <= own.len() && out_of_time() {
+                self.uploaded = Some(u);
+                self.uploading = Some(k);
+                return false;
+            }
+        }
+        self.uploaded = Some(u);
         self.lines = Vec::new();
         self.tris = Vec::new();
         self.quads = Vec::new();
+        true
     }
 
     pub fn line_vertices(&self) -> usize {
@@ -252,90 +281,148 @@ pub fn build_mesh_from(list: &DisplayList, resident: &Resident, same: usize, ori
 /// [`build_mesh_until`] from `start` on: the arrays hold the primitives after `start`, and the
 /// breaks and marks count from the start of the list (marks after `start` only).
 fn build_mesh_tail(list: &DisplayList, start: Option<&Mark>, origin: Vec2, bg: Rgb, lwdisplay: bool, mut cancelled: impl FnMut() -> bool) -> Option<MeshData> {
-    let start = start.copied().unwrap_or(Mark { prims: 0, ends: [0; 3], breaks: 0 });
-    let prims = list.prims.get(start.prims..)?;
-    let (mut lines, mut tris, mut quads) = (0usize, 0usize, 0usize);
-    for (i, prim) in prims.iter().enumerate() {
-        if i.is_multiple_of(PRIMS_PER_ASK) && cancelled() {
+    let mut steps = MeshSteps::from_mark(list, start, origin, bg, lwdisplay, &mut cancelled)?;
+    while !steps.done(list) {
+        if cancelled() {
             return None;
         }
-        let n = list.points(prim).len();
-        match prim.kind {
-            Kind::Polyline if wide_width(prim.lw, lwdisplay).is_some() => quads = quads.saturating_add(n.saturating_sub(1)),
-            Kind::Polyline => lines = lines.saturating_add(n.saturating_sub(1).saturating_mul(2)),
-            Kind::Point => quads = quads.saturating_add(n.min(1)),
-            Kind::Tris | Kind::Mask => tris = tris.saturating_add(n / 3 * 3),
-            _ => {}
-        }
+        steps.convert(list, PRIMS_PER_ASK);
     }
-    let mut m = MeshData {
-        lines: Vec::with_capacity(lines.saturating_mul(VERTEX_SIZE)),
-        tris: Vec::with_capacity(tris.saturating_mul(VERTEX_SIZE)),
-        quads: Vec::with_capacity(quads.saturating_mul(INSTANCE_SIZE)),
-        breaks: Vec::new(),
-        marks: Vec::new(),
-        keep: None,
-        uploaded: None,
-    };
-    let at = |m: &MeshData| [start.ends[0] + m.tri_vertices(), start.ends[1] + m.line_vertices(), start.ends[2] + m.quad_instances()];
-    let mut last = start.ends;
-    for (i, prim) in prims.iter().enumerate() {
-        if i.is_multiple_of(PRIMS_PER_ASK) && cancelled() {
-            return None;
+    Some(steps.m)
+}
+
+/// A mesh made a few primitives at a time ([`MeshSteps::step`]), for a caller that must keep
+/// each piece of work short (the web build, which has no threads).
+pub struct MeshSteps {
+    start: Mark,
+    /// The next primitive to convert.
+    next: usize,
+    m: MeshData,
+    /// Where the last mark (or the start) is.
+    last: [usize; 3],
+    origin: Vec2,
+    bg: Rgb,
+    lwdisplay: bool,
+}
+
+impl MeshSteps {
+    /// Start converting `list` as [`build_mesh`] does. Counting what it will make, to allocate
+    /// the arrays once, is done here, in one go.
+    pub fn new(list: &DisplayList, origin: Vec2, bg: Rgb, lwdisplay: bool) -> Self {
+        Self::from_mark(list, None, origin, bg, lwdisplay, &mut || false).unwrap_or_else(|| MeshSteps {
+            start: Mark { prims: 0, ends: [0; 3], breaks: 0 },
+            next: 0,
+            m: MeshData::default(),
+            last: [0; 3],
+            origin,
+            bg,
+            lwdisplay,
+        })
+    }
+
+    fn from_mark(list: &DisplayList, start: Option<&Mark>, origin: Vec2, bg: Rgb, lwdisplay: bool, cancelled: &mut dyn FnMut() -> bool) -> Option<Self> {
+        let start = start.copied().unwrap_or(Mark { prims: 0, ends: [0; 3], breaks: 0 });
+        let prims = list.prims.get(start.prims..)?;
+        let (mut lines, mut tris, mut quads) = (0usize, 0usize, 0usize);
+        for (i, prim) in prims.iter().enumerate() {
+            if i.is_multiple_of(PRIMS_PER_ASK) && cancelled() {
+                return None;
+            }
+            let n = list.points(prim).len();
+            match prim.kind {
+                Kind::Polyline if wide_width(prim.lw, lwdisplay).is_some() => quads = quads.saturating_add(n.saturating_sub(1)),
+                Kind::Polyline => lines = lines.saturating_add(n.saturating_sub(1).saturating_mul(2)),
+                Kind::Point => quads = quads.saturating_add(n.min(1)),
+                Kind::Tris | Kind::Mask => tris = tris.saturating_add(n / 3 * 3),
+                _ => {}
+            }
         }
-        let now = at(&m);
-        if i > 0 && now.iter().zip(&last).map(|(a, b)| a - b).sum::<usize>() >= MARK_EVERY {
-            m.marks.push(Mark { prims: start.prims + i, ends: now, breaks: start.breaks + m.breaks.len() });
-            last = now;
+        let m = MeshData {
+            lines: Vec::with_capacity(lines.saturating_mul(VERTEX_SIZE)),
+            tris: Vec::with_capacity(tris.saturating_mul(VERTEX_SIZE)),
+            quads: Vec::with_capacity(quads.saturating_mul(INSTANCE_SIZE)),
+            ..MeshData::default()
+        };
+        Some(MeshSteps { start, next: start.prims, m, last: start.ends, origin, bg, lwdisplay })
+    }
+
+    fn done(&self, list: &DisplayList) -> bool {
+        self.next >= list.prims.len()
+    }
+
+    /// Convert until `out_of_time` says to stop (asked every few primitives, after the first
+    /// few) or `list` is done; then the mesh.
+    pub fn step(&mut self, list: &DisplayList, out_of_time: &dyn Fn() -> bool) -> Option<MeshData> {
+        while !self.done(list) {
+            self.convert(list, PRIMS_PER_ASK);
+            if !self.done(list) && out_of_time() {
+                return None;
+            }
         }
-        let col = premultiplied(prim.display_rgb(bg), prim.alpha());
-        let pts = list.points(prim);
-        match prim.kind {
-            Kind::Polyline => match wide_width(prim.lw, lwdisplay) {
-                Some(w) => {
-                    for s in pts.windows(2) {
-                        if let [a, b] = s {
-                            push_instance(&mut m.quads, rel(*a, origin), rel(*b, origin), col, w, 0.0);
+        Some(std::mem::take(&mut self.m))
+    }
+
+    /// Convert the next `n` primitives of `list`.
+    fn convert(&mut self, list: &DisplayList, n: usize) {
+        let (start, origin, bg, lwdisplay) = (self.start, self.origin, self.bg, self.lwdisplay);
+        let at = |m: &MeshData| [start.ends[0] + m.tri_vertices(), start.ends[1] + m.line_vertices(), start.ends[2] + m.quad_instances()];
+        let m = &mut self.m;
+        let end = self.next.saturating_add(n).min(list.prims.len());
+        for (i, prim) in list.prims.iter().enumerate().take(end).skip(self.next) {
+            let now = at(m);
+            if i > start.prims && now.iter().zip(&self.last).map(|(a, b)| a - b).sum::<usize>() >= MARK_EVERY {
+                m.marks.push(Mark { prims: i, ends: now, breaks: start.breaks + m.breaks.len() });
+                self.last = now;
+            }
+            let col = premultiplied(prim.display_rgb(bg), prim.alpha());
+            let pts = list.points(prim);
+            match prim.kind {
+                Kind::Polyline => match wide_width(prim.lw, lwdisplay) {
+                    Some(w) => {
+                        for s in pts.windows(2) {
+                            if let [a, b] = s {
+                                push_instance(&mut m.quads, rel(*a, origin), rel(*b, origin), col, w, 0.0);
+                            }
+                        }
+                    }
+                    None => {
+                        for s in pts.windows(2) {
+                            if let [a, b] = s {
+                                push_vertex(&mut m.lines, rel(*a, origin), col);
+                                push_vertex(&mut m.lines, rel(*b, origin), col);
+                            }
+                        }
+                    }
+                },
+                Kind::Tris => {
+                    for t in pts.as_chunks::<3>().0 {
+                        for q in t {
+                            push_vertex(&mut m.tris, rel(*q, origin), col);
                         }
                     }
                 }
-                None => {
-                    for s in pts.windows(2) {
-                        if let [a, b] = s {
-                            push_vertex(&mut m.lines, rel(*a, origin), col);
-                            push_vertex(&mut m.lines, rel(*b, origin), col);
+                Kind::Mask => {
+                    m.breaks.push(at(m));
+                    for t in pts.as_chunks::<3>().0 {
+                        for q in t {
+                            push_vertex(&mut m.tris, rel(*q, origin), [bg.0, bg.1, bg.2, 255]);
                         }
                     }
                 }
-            },
-            Kind::Tris => {
-                for t in pts.as_chunks::<3>().0 {
-                    for q in t {
-                        push_vertex(&mut m.tris, rel(*q, origin), col);
+                Kind::Point => {
+                    if let Some(q) = pts.first() {
+                        let p = rel(*q, origin);
+                        push_instance(&mut m.quads, p, p, col, POINT_SIZE, 0.0);
                     }
                 }
+                // Drawn on the CPU each frame (clipped to the view).
+                Kind::Infinite { .. } => {}
+                // Drawn by the canvas as a textured mesh.
+                Kind::Image { .. } => {}
             }
-            Kind::Mask => {
-                m.breaks.push(at(&m));
-                for t in pts.as_chunks::<3>().0 {
-                    for q in t {
-                        push_vertex(&mut m.tris, rel(*q, origin), [bg.0, bg.1, bg.2, 255]);
-                    }
-                }
-            }
-            Kind::Point => {
-                if let Some(q) = pts.first() {
-                    let p = rel(*q, origin);
-                    push_instance(&mut m.quads, p, p, col, POINT_SIZE, 0.0);
-                }
-            }
-            // Drawn on the CPU each frame (clipped to the view).
-            Kind::Infinite { .. } => {}
-            // Drawn by the canvas as a textured mesh.
-            Kind::Image { .. } => {}
         }
+        self.next = end;
     }
-    Some(m)
 }
 
 /// [`build_mesh_until`] for a caller with nothing to cancel.
@@ -772,24 +859,13 @@ impl Resources {
     }
 }
 
-/// `bytes` in buffers of at most [`CHUNK`] elements of `stride` bytes, none of which straddles one
-/// of `cuts` (element offsets, ascending); also, for each cut, how many buffers come before it.
-fn upload(device: &wgpu::Device, label: &str, bytes: &[u8], stride: usize, usage: wgpu::BufferUsages, cuts: &[usize]) -> (Vec<Batch>, Vec<usize>) {
-    let mut batches = Vec::new();
-    let mut before = Vec::with_capacity(cuts.len());
-    let mut from = 0usize;
-    for end in cuts.iter().map(|c| c.saturating_mul(stride).min(bytes.len())).chain(std::iter::once(bytes.len())) {
-        if let Some(piece) = bytes.get(from..end.max(from)) {
-            batches.extend(piece.chunks(CHUNK * stride).filter(|c| c.len() >= stride).map(|c| Batch {
-                buffer: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: c, usage }),
-                count: u32::try_from(c.len() / stride).unwrap_or(0),
-            }));
-        }
-        before.push(batches.len());
-        from = end.max(from);
-    }
-    before.pop();
-    (batches, before)
+/// `bytes` (a whole number of elements of `stride` bytes) in buffers of at most [`CHUNK`]
+/// elements, added to `out`.
+fn upload_piece(device: &wgpu::Device, label: &str, bytes: Option<&[u8]>, stride: usize, usage: wgpu::BufferUsages, out: &mut Vec<Batch>) {
+    out.extend(bytes.unwrap_or_default().chunks(CHUNK * stride).filter(|c| c.len() >= stride).map(|c| Batch {
+        buffer: device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: c, usage }),
+        count: u32::try_from(c.len() / stride).unwrap_or(0),
+    }));
 }
 
 /// GPU trouble wgpu reported: uncaptured errors (validation, out of memory) and the device being
@@ -894,7 +970,7 @@ impl egui_wgpu::CallbackTrait for CanvasCallback {
         if res.key != Some(self.key) {
             let pending = self.slot.lock().ok().and_then(|mut s| s.take());
             if let Some(mut m) = pending {
-                if m.uploaded.is_none() {
+                if m.uploaded.is_none() || m.uploading.is_some() {
                     m.upload_now(device);
                 }
                 match (m.uploaded, m.keep) {
@@ -1384,6 +1460,25 @@ mod tests {
         assert_eq!(tail.quads, whole.quads[at[2] * INSTANCE_SIZE..]);
         // No mark lies before an edit at the very start.
         assert!(build_mesh_from(&l, &resident, 0, origin, bg, true).is_none());
+    }
+
+    #[test]
+    fn a_mesh_made_a_few_primitives_at_a_time_is_the_mesh_made_at_once() {
+        let mut l = polylines(5 * PRIMS_PER_ASK + 7, 4);
+        if let Some(p) = l.prims.get_mut(70) {
+            p.kind = Kind::Mask;
+        }
+        let whole = build_mesh(&l, Vec2::new(1.0, 2.0), Rgb(9, 9, 9), true);
+        let mut steps = MeshSteps::new(&l, Vec2::new(1.0, 2.0), Rgb(9, 9, 9), true);
+        let mut slices = 1;
+        let m = loop {
+            match steps.step(&l, &|| true) {
+                Some(m) => break m,
+                None => slices += 1,
+            }
+        };
+        assert!(slices > 1, "a slice out of time stops early");
+        assert_eq!((&m.lines, &m.tris, &m.quads, &m.breaks, &m.marks), (&whole.lines, &whole.tris, &whole.quads, &whole.breaks, &whole.marks));
     }
 
     #[test]

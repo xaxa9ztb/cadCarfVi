@@ -72,6 +72,9 @@ pub(super) struct BuiltMesh {
 pub(super) struct Job {
     pub key: super::ListKey,
     pub window: Option<Bounds2>,
+    /// Started without a list to show meanwhile (a drawing just opened): its result is installed
+    /// even though the canvas has no list.
+    pub fresh: bool,
     work: Work,
 }
 
@@ -87,10 +90,20 @@ enum Work {
 struct Steps {
     build: cadcraft_render::SteppedBuild,
     mesh: Option<MeshRequest>,
-    /// The list, once built, waiting for its mesh (made in the next slice).
+    /// The list, once built, with what is being made of it for the GPU.
     list: Option<(DisplayList, cadcraft_render::BuildCache)>,
+    gpu: Option<GpuPhase>,
     build_ms: f64,
     ctx: egui::Context,
+}
+
+/// Making the GPU data of a built list: converting it, then creating its buffers.
+struct GpuPhase {
+    origin: Vec2,
+    bg: Rgb,
+    convert: crate::gpu::MeshSteps,
+    data: Option<crate::gpu::MeshData>,
+    ms: f64,
 }
 
 /// Milliseconds of each frame a build on the UI thread may take.
@@ -163,6 +176,7 @@ fn run_until(mut req: Request, mut cancelled: impl FnMut(&Options) -> bool) -> O
 }
 
 /// `list` converted for the GPU as `m` asks; `None` once `cancelled` says so.
+#[cfg(not(target_arch = "wasm32"))]
 fn make_mesh(list: &DisplayList, m: &MeshRequest, mut cancelled: impl FnMut() -> bool) -> Option<BuiltMesh> {
     let t1 = crate::now_ms();
     let origin = crate::gpu::choose_origin(&list.bounds, m.view_center, m.view_height);
@@ -181,25 +195,50 @@ fn make_mesh(list: &DisplayList, m: &MeshRequest, mut cancelled: impl FnMut() ->
 impl Steps {
     fn new(req: Request, ctx: &egui::Context) -> Self {
         let build = cadcraft_render::SteppedBuild::new(req.doc, req.space, &req.opts, req.cache);
-        Steps { build, mesh: req.mesh, list: None, build_ms: 0.0, ctx: ctx.clone() }
+        Steps { build, mesh: req.mesh, list: None, gpu: None, build_ms: 0.0, ctx: ctx.clone() }
     }
 
-    /// Work for one slice: draw objects, or once the list is done, convert it for the GPU.
+    /// Work for one slice: draw objects; once the list is done, convert it for the GPU, then
+    /// create its buffers. Each part goes on in the next slice where this one ran out of time.
     fn slice(&mut self) -> Poll {
         let t0 = crate::now_ms();
+        let out_of_time = || crate::now_ms() - t0 > SLICE_MS;
         let Some((list, cache)) = self.list.take() else {
-            let built = self.build.step(&|| crate::now_ms() - t0 > SLICE_MS);
+            let built = self.build.step(&out_of_time);
             self.build_ms += crate::now_ms() - t0;
-            match built {
-                None => {}
-                // The list without a mesh is done; one with a mesh gets it in the next slice.
-                Some((list, cache)) if self.mesh.is_none() => return Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh: None, cache })),
-                Some(done) => self.list = Some(done),
+            match (built, &self.mesh) {
+                (None, _) => {}
+                (Some((list, cache)), None) => return Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh: None, cache })),
+                (Some((list, cache)), Some(m)) => {
+                    let origin = crate::gpu::choose_origin(&list.bounds, m.view_center, m.view_height);
+                    let bg = if list.sheet.is_some() { m.paper_bg } else { m.model_bg };
+                    self.gpu = Some(GpuPhase { origin, bg, convert: crate::gpu::MeshSteps::new(&list, origin, bg, m.lwdisplay), data: None, ms: 0.0 });
+                    self.list = Some((list, cache));
+                }
             }
             self.ctx.request_repaint();
             return Poll::Pending;
         };
-        let mesh = self.mesh.as_ref().and_then(|m| make_mesh(&list, m, || false));
+        let (Some(m), Some(g)) = (&self.mesh, &mut self.gpu) else {
+            return Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh: None, cache }));
+        };
+        if g.data.is_none() {
+            g.data = g.convert.step(&list, &out_of_time);
+        }
+        let done = match (&mut g.data, &m.device) {
+            (None, _) => false,
+            (Some(data), Some(device)) => !out_of_time() && data.upload_some(device, &out_of_time),
+            (Some(_), None) => true,
+        };
+        g.ms += crate::now_ms() - t0;
+        if !done {
+            self.list = Some((list, cache));
+            self.ctx.request_repaint();
+            return Poll::Pending;
+        }
+        let Some(g) = self.gpu.take() else { return Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh: None, cache })) };
+        let infinite = list.prims.iter().enumerate().filter(|(_, p)| matches!(p.kind, Kind::Infinite { .. })).map(|(i, _)| i).collect();
+        let mesh = g.data.map(|data| BuiltMesh { data, origin: g.origin, bg: g.bg, lwdisplay: m.lwdisplay, infinite, ms: g.ms });
         Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh, cache }))
     }
 }
@@ -207,7 +246,7 @@ impl Steps {
 /// A job that builds `req` on the UI thread, a slice each time it is polled.
 fn stepped(req: Request, key: super::ListKey, window: Option<Bounds2>, ctx: &egui::Context) -> Job {
     ctx.request_repaint();
-    Job { key, window, work: Work::Steps(Box::new(std::cell::RefCell::new(Steps::new(req, ctx)))) }
+    Job { key, window, fresh: false, work: Work::Steps(Box::new(std::cell::RefCell::new(Steps::new(req, ctx)))) }
 }
 
 /// Start building `req` on a worker thread for `key` / `window`; the worker asks `ctx` for a
@@ -238,7 +277,7 @@ pub(super) fn spawn(mut req: Request, key: super::ListKey, window: Option<Bounds
         }
     });
     match spawned {
-        Ok(_) => Some(Job { key, window, work: Work::Thread { rx, cancel } }),
+        Ok(_) => Some(Job { key, window, fresh: false, work: Work::Thread { rx, cancel } }),
         Err(e) => {
             log::warn!("canvas: could not start a regen thread ({e}); rebuilding on the UI thread a slice per frame");
             Some(stepped(fallback, key, window, ctx))
@@ -386,7 +425,7 @@ mod tests {
     fn dropping_a_job_cancels_its_build() {
         let (_tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        drop(Job { key: Default::default(), window: None, work: Work::Thread { rx, cancel: cancel.clone() } });
+        drop(Job { key: Default::default(), window: None, fresh: false, work: Work::Thread { rx, cancel: cancel.clone() } });
         assert!(cancel.load(Ordering::Relaxed));
     }
 }
