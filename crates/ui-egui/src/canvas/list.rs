@@ -118,6 +118,7 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
                     app.canvas.install(job_key, window, *built);
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
             rebuild::Poll::Lost => {
                 log::warn!("canvas: a background rebuild failed; rebuilding on the UI thread");
                 app.canvas.job = None;

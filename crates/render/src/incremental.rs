@@ -131,6 +131,79 @@ pub fn build_cached_into(d: &Drawing, space: &Space, opts: &Options, cache: &mut
     0
 }
 
+/// A [`build_cached`] done a slice at a time ([`SteppedBuild::step`]), for a caller without
+/// threads (the web build): each slice draws objects until it runs out of time, so the window
+/// stays responsive while a large drawing is drawn for a new view.
+pub struct SteppedBuild {
+    doc: Arc<Drawing>,
+    space: Space,
+    opts: Options,
+    cache: BuildCache,
+    /// `None` when the list is built the usual way, in one step (see [`build_cached`]).
+    plan: Option<Plan>,
+    pieces: Vec<(DisplayList, usize)>,
+}
+
+/// Objects [`SteppedBuild::step`] draws between two looks at the clock.
+const DRAWN_PER_ASK: usize = 16;
+
+impl SteppedBuild {
+    /// A build of `doc`'s `space` with `opts`, reusing what `cache` kept (as [`build_cached`]).
+    pub fn new(doc: Arc<Drawing>, space: Space, opts: &Options, mut cache: BuildCache) -> Self {
+        let cached = space == Space::Model && style_table(&doc, &space, opts, false).is_none();
+        let opts = if cached { with_point_view(&doc, &space, opts) } else { opts.clone() };
+        let plan = cached
+            .then(|| cache.inner.take().filter(|i| same_options(&doc, &i.opts, &opts) && i.tables.draws_model_like(&doc)))
+            .map(|old| plan(&doc, old));
+        if !cached {
+            cache.clear();
+        }
+        SteppedBuild { doc, space, opts, cache, plan, pieces: Vec::new() }
+    }
+
+    /// The options the build draws with.
+    pub fn options(&self) -> &Options {
+        &self.opts
+    }
+
+    /// Objects still to draw, and how many there are in all.
+    pub fn progress(&self) -> (usize, usize) {
+        self.plan.as_ref().map_or((0, 0), |p| (p.to_draw.len().saturating_sub(self.pieces.len()), p.to_draw.len()))
+    }
+
+    /// Draw on until `out_of_time` says to stop (it is asked every few objects; at least one
+    /// batch is drawn), or the build is done: then the list, with the cache for the next build.
+    pub fn step(&mut self, out_of_time: &dyn Fn() -> bool) -> Option<(DisplayList, BuildCache)> {
+        if let Some(plan) = &self.plan {
+            while self.pieces.len() < plan.to_draw.len() {
+                let from = self.pieces.len();
+                let ents: Vec<&Entity> = plan.to_draw.iter().skip(from).take(DRAWN_PER_ASK).map(|e| &**e).collect();
+                self.pieces.extend(draw_each(&self.doc, &self.opts, &ents));
+                if self.pieces.len() < plan.to_draw.len() && out_of_time() {
+                    return None;
+                }
+            }
+        }
+        let mut cache = std::mem::take(&mut self.cache);
+        let mut list = DisplayList::default();
+        let built = self.plan.take().and_then(|plan| finish(&self.doc, &self.opts, plan, std::mem::take(&mut self.pieces)));
+        match built {
+            Some((mut inner, reuse)) => {
+                if let Some((_, joined)) = join_into(&inner.parts, &[], &mut list) {
+                    inner.joined = joined;
+                    cache.inner = Some(inner);
+                    cache.last = reuse;
+                    return Some((list, cache));
+                }
+                cache.clear();
+            }
+            None => cache.clear(),
+        }
+        cache.last = Reuse { full: true, ..Reuse::default() };
+        Some((crate::build(&self.doc, &self.space, &self.opts), cache))
+    }
+}
+
 /// Whether two builds' options draw model-space objects the same. The view height only counts
 /// while points are sized relative to it.
 fn same_options(d: &Drawing, a: &Options, b: &Options) -> bool {
@@ -161,9 +234,28 @@ enum Source {
 /// together from copied and newly drawn objects. `None` when the list would come near the
 /// build's budgets.
 fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner, Reuse)> {
-    // The old store stays alive until the new parts are made: while it does, an address the old
-    // parts recorded can only belong to the same chunk or object.
-    let (_old_model, mut old_parts): (Option<cadcraft_doc::EntityStore>, Vec<Option<Part>>) = match old {
+    let plan = plan(d, old);
+    let ents: Vec<&Entity> = plan.to_draw.iter().map(|e| &**e).collect();
+    let pieces = draw_all(d, opts, &ents)?;
+    finish(d, opts, plan, pieces)
+}
+
+/// What [`plan`] found: the old parts to take whole or copy from, and the objects to draw again.
+struct Plan {
+    /// The old store, alive until the new parts are made: while it is, an address the old parts
+    /// recorded can only belong to the same chunk or object.
+    _old_model: Option<cadcraft_doc::EntityStore>,
+    old_parts: Vec<Option<Part>>,
+    /// For each chunk of the new store: its old part, when the store still shares the chunk.
+    whole: Vec<Option<Part>>,
+    /// For each chunk not taken whole: where each of its objects comes from.
+    plans: Vec<Option<Vec<Source>>>,
+    to_draw: Vec<Arc<Entity>>,
+    reuse: Reuse,
+}
+
+fn plan(d: &Drawing, old: Option<Inner>) -> Plan {
+    let (old_model, mut old_parts): (Option<cadcraft_doc::EntityStore>, Vec<Option<Part>>) = match old {
         Some(Inner { model, parts, .. }) => (Some(model), parts.into_iter().map(Some).collect()),
         None => (None, Vec::new()),
     };
@@ -171,14 +263,14 @@ fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner
     let chunks: Vec<(usize, &[Arc<Entity>])> = d.model.chunk_slices().collect();
     // Chunks still shared come over whole; the objects of the others are looked up among the
     // old parts that are not.
-    let mut whole: Vec<Option<Part>> = chunks.iter().map(|(key, _)| by_key.get(key).and_then(|i| old_parts.get_mut(*i)?.take())).collect();
+    let whole: Vec<Option<Part>> = chunks.iter().map(|(key, _)| by_key.get(key).and_then(|i| old_parts.get_mut(*i)?.take())).collect();
     let mut old_spans: HashMap<usize, (usize, usize)> = HashMap::new();
     for (pi, part) in old_parts.iter().enumerate() {
         for (si, s) in part.iter().flat_map(|p| p.spans.iter().enumerate()) {
             old_spans.insert(s.ent, (pi, si));
         }
     }
-    let mut to_draw: Vec<&Entity> = Vec::new();
+    let mut to_draw: Vec<Arc<Entity>> = Vec::new();
     let mut plans: Vec<Option<Vec<Source>>> = Vec::with_capacity(chunks.len());
     let mut reuse = Reuse::default();
     for ((_, items), kept) in chunks.iter().zip(&whole) {
@@ -195,7 +287,7 @@ fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner
                     Source::Old(pi, si)
                 }
                 None => {
-                    to_draw.push(e);
+                    to_draw.push(Arc::clone(e));
                     Source::New(to_draw.len() - 1)
                 }
             })
@@ -203,7 +295,16 @@ fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner
         plans.push(Some(plan));
     }
     reuse.drawn = to_draw.len();
-    let pieces = draw_all(d, opts, &to_draw)?;
+    Plan { _old_model: old_model, old_parts, whole, plans, to_draw, reuse }
+}
+
+/// The parts of the new list from `plan` and `pieces`, the objects it drew again.
+fn finish(d: &Drawing, opts: &Options, plan: Plan, pieces: Vec<(DisplayList, usize)>) -> Option<(Inner, Reuse)> {
+    if !pieces.iter().all(|(l, _)| l.pens.is_empty() && l.texts.is_empty() && l.prim_layers.is_empty()) {
+        return None;
+    }
+    let Plan { _old_model, old_parts, mut whole, plans, reuse, .. } = plan;
+    let chunks: Vec<(usize, &[Arc<Entity>])> = d.model.chunk_slices().collect();
     let mut parts = Vec::with_capacity(chunks.len());
     for (((key, items), kept), plan) in chunks.iter().zip(whole.iter_mut()).zip(plans) {
         if let Some(p) = kept.take() {
@@ -248,6 +349,12 @@ fn build_parts(d: &Drawing, opts: &Options, old: Option<Inner>) -> Option<(Inner
 /// Draw each of `ents` into a list of its own, with the dash pattern elements it laid out.
 /// `None` when one drew something only plots carry (a plot style's pens, plotted text, layers).
 fn draw_all(d: &Drawing, opts: &Options, ents: &[&Entity]) -> Option<Vec<(DisplayList, usize)>> {
+    let pieces = draw_each(d, opts, ents);
+    pieces.iter().all(|(l, _)| l.pens.is_empty() && l.texts.is_empty() && l.prim_layers.is_empty()).then_some(pieces)
+}
+
+/// Each of `ents` drawn into a list of its own, with the dash pattern elements it laid out.
+fn draw_each(d: &Drawing, opts: &Options, ents: &[&Entity]) -> Vec<(DisplayList, usize)> {
     let loops = std::sync::OnceLock::new();
     let fade = Fade::of(d);
     let one = |e: &Entity| {
@@ -279,7 +386,7 @@ fn draw_all(d: &Drawing, opts: &Options, ents: &[&Entity]) -> Option<Vec<(Displa
     };
     #[cfg(target_arch = "wasm32")]
     let pieces: Vec<(DisplayList, usize)> = ents.iter().map(|e| one(e)).collect();
-    pieces.iter().all(|(l, _)| l.pens.is_empty() && l.texts.is_empty() && l.prim_layers.is_empty()).then_some(pieces)
+    pieces
 }
 
 /// The span `ent` ends with once `part` holds its primitives.
@@ -493,6 +600,28 @@ mod tests {
         let mut other = DisplayList::default();
         assert_eq!(build_cached_into(&d, &Space::Model, &opts(), &mut cache, &mut other), 0);
         assert_eq!(other.verts, crate::build(&d, &Space::Model, &opts()).verts);
+    }
+
+    #[test]
+    fn a_build_in_slices_is_the_build_made_at_once() {
+        let (d, first) = drawing();
+        let doc = Arc::new(d);
+        let mut build = SteppedBuild::new(doc.clone(), Space::Model, &opts(), BuildCache::default());
+        let mut slices = 1;
+        let (list, mut cache) = loop {
+            match build.step(&|| true) {
+                Some(done) => break done,
+                None => slices += 1,
+            }
+        };
+        assert!(slices > 1, "a slice that runs out of time stops early");
+        let full = crate::build(&doc, &Space::Model, &opts());
+        assert_eq!((&list.prims, &list.verts, &list.tris, list.bounds), (&full.prims, &full.verts, &full.tris, full.bounds));
+        // What it kept serves the next edit.
+        let mut next = (*doc).clone();
+        next.model.remove(first);
+        let next = Arc::new(next);
+        assert!(check(&next, &mut cache).drawn == 0);
     }
 
     #[test]
