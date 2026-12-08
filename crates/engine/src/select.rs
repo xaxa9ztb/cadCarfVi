@@ -628,11 +628,45 @@ pub(crate) fn pick_scanning(
     sorted_max: usize,
     budget: usize,
 ) -> Option<Handle> {
+    pick_scanning_until(d, space, ix, frozen, p, aperture, sorted_max, budget, &|| false).unwrap_or(None)
+}
+
+/// How often (in objects tested) a pick with a deadline asks whether its time is up.
+const PICK_ASK_EVERY: usize = 16;
+
+/// [`pick_scanning`] that gives up (`None`) once `out_of_time` says so; it asks every
+/// [`PICK_ASK_EVERY`] objects tested.
+#[allow(clippy::too_many_arguments)]
+fn pick_scanning_until(
+    d: &Drawing,
+    space: &Space,
+    ix: &Option<std::sync::Arc<SpatialIndex>>,
+    frozen: &[String],
+    p: Vec2,
+    aperture: f64,
+    sorted_max: usize,
+    budget: usize,
+    out_of_time: &dyn Fn() -> bool,
+) -> Option<Option<Handle>> {
     let probe = Bounds2::new(p, p).expand(aperture);
     let query = probe.expand(aperture);
+    // Once time is up every test "finds" its object, which ends the search; `late` tells the
+    // result apart from a real hit.
+    let (tested, late) = (std::cell::Cell::new(0usize), std::cell::Cell::new(false));
+    let give_up = || {
+        let n = tested.get().wrapping_add(1);
+        tested.set(n);
+        if n.is_multiple_of(PICK_ASK_EVERY) && out_of_time() {
+            late.set(true);
+        }
+        late.get()
+    };
     // One viewport's boxes serve every candidate, from whichever of the readings below asks.
     let view = std::cell::RefCell::new(ViewportBounds::new(frozen));
     let hit = |e: &Entity, known: Option<Bounds2>| {
+        if give_up() {
+            return true;
+        }
         let view = &mut *view.borrow_mut();
         selectable(d, e, frozen)
             && (is_infinite(e) || touch_box_in(d, e, known, view).expand(aperture).intersects(&probe))
@@ -641,11 +675,15 @@ pub(crate) fn pick_scanning(
     // The index's objects: their costly hit polylines are kept between picks.
     let checked = std::cell::Cell::new(false);
     let hit_ix = |ix: &SpatialIndex, e: &std::sync::Arc<Entity>, known: Option<Bounds2>| {
+        if give_up() {
+            return true;
+        }
         let view = &mut *view.borrow_mut();
         selectable(d, e, frozen)
             && (is_infinite(e) || touch_box_in(d, e, known, view).expand(aperture).intersects(&probe))
             && entity_distance_ix(d, e, ix, &checked, view, p, aperture / 4.0) <= aperture
     };
+    let done = |found: Option<Handle>| (!late.get()).then_some(found);
     // Candidates come topmost first: the first within the aperture is the one.
     let topmost = |ix: &SpatialIndex, cands: Vec<u32>, below: u32| {
         cands
@@ -658,26 +696,37 @@ pub(crate) fn pick_scanning(
     };
     if let Some(ix) = ix {
         match ix.query_at_most(&query, true, sorted_max) {
-            Some(Some(cands)) => return topmost(ix, cands, u32::MAX),
+            Some(Some(cands)) => return done(topmost(ix, cands, u32::MAX)),
             // Many candidates: the drawing is shown small and the aperture covers much of it. The
             // topmost hit is usually near the top of the draw order: look there first, and sort
             // the tree's candidates only to test the ones below those already examined.
             Some(None) => {
                 if let Some(mut top) = ix.top_down(&query, true, budget) {
                     if let Some((_, e, _)) = top.by_ref().find(|(_, e, b)| hit_ix(ix, e, Some(*b))) {
-                        return Some(e.handle);
+                        return done(Some(e.handle));
                     }
                     let floor = top.floor();
                     if floor == 0 {
-                        return None;
+                        return done(None);
                     }
-                    return topmost(ix, ix.query(&query, true)?, floor);
+                    let Some(cands) = ix.query(&query, true) else { return done(None) };
+                    return done(topmost(ix, cands, floor));
                 }
             }
             None => {}
         }
     }
-    candidates(d, space, ix, &query, true, true)?.find(|(e, known)| hit(e, *known)).map(|(e, _)| e.handle)
+    let Some(mut cands) = candidates(d, space, ix, &query, true, true) else { return done(None) };
+    done(cands.find(|(e, known)| hit(e, *known)).map(|(e, _)| e.handle))
+}
+
+/// [`pick_in`] for the object under a moving cursor (the rollover highlight): `None` when
+/// `out_of_time` said to stop before the answer was found. What it worked out is kept (see
+/// [`SpatialIndex::hit_polylines`]), so asking again at the same place goes further. A click
+/// asks [`pick_in`], which always answers.
+pub fn pick_in_until(d: &Drawing, space: &Space, frozen: &[String], p: Vec2, aperture: f64, out_of_time: &dyn Fn() -> bool) -> Option<Option<Handle>> {
+    let ix = spatial::index(d, space);
+    pick_scanning_until(d, space, &ix, frozen, p, aperture, PICK_SORTED_MAX, PICK_TOP_SCAN, out_of_time)
 }
 
 /// Every entity within `aperture` of `p`, topmost first (so the first is what [`pick`] chooses):
