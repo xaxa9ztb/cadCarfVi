@@ -117,6 +117,9 @@ pub struct CanvasState {
     /// A rebuild for a new view running on a worker thread (see [`rebuild`]); `list` is drawn
     /// meanwhile.
     job: Option<rebuild::Job>,
+    /// What the last build of `list` kept for the next ([`cadcraft_render::build_cached`]): an
+    /// edit redraws only the objects it changed.
+    build_cache: cadcraft_render::BuildCache,
     /// Bumped whenever `list` is rebuilt (identifies it for [`PrimIndex`]).
     list_gen: u64,
     prim_index: PrimIndex,
@@ -237,6 +240,11 @@ impl CanvasState {
         self.cycle.as_ref().map(|c| c.rows.iter().copied().zip(c.items.iter().map(|(h, _, _)| *h)).collect()).unwrap_or_default()
     }
 
+    /// How much of the last build of the drawing's list was drawn again and how much reused.
+    pub fn build_reuse(&self) -> cadcraft_render::Reuse {
+        self.build_cache.last
+    }
+
     /// Whether a rebuild for the current view is still running in the background (the canvas
     /// shows the previous list until it lands).
     pub fn building(&self) -> bool {
@@ -270,6 +278,7 @@ impl CanvasState {
             self.infinite = m.infinite;
         }
         self.list = Some(built.list);
+        self.build_cache = built.cache;
         self.key = key;
         self.window = window;
         self.build_ms = built.build_ms;

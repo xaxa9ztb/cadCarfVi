@@ -28,6 +28,9 @@ pub(super) struct Request {
     pub opts: Options,
     /// Also convert the list to GPU vertex data (GPU canvas only).
     pub mesh: Option<MeshRequest>,
+    /// What the canvas kept from its last build ([`cadcraft_render::build_cached`]): the build
+    /// fills it for the new view, so the edits that follow redraw only what they change.
+    pub cache: cadcraft_render::BuildCache,
 }
 
 /// How to convert the list for the GPU: the view the vertex origin is chosen for and the
@@ -48,6 +51,7 @@ pub(super) struct Built {
     pub list: DisplayList,
     pub build_ms: f64,
     pub mesh: Option<BuiltMesh>,
+    pub cache: cadcraft_render::BuildCache,
 }
 
 pub(super) struct BuiltMesh {
@@ -107,9 +111,9 @@ fn run(req: Request) -> Option<Built> {
 /// [`run`], asking `cancelled` whether the build has been cancelled: once the list is built (the
 /// list build itself watches `req.opts`), while it is converted to vertex data (see
 /// [`crate::gpu::build_mesh_until`]) and before any buffers are made from that.
-fn run_until(req: Request, mut cancelled: impl FnMut(&Options) -> bool) -> Option<Built> {
+fn run_until(mut req: Request, mut cancelled: impl FnMut(&Options) -> bool) -> Option<Built> {
     let t0 = crate::now_ms();
-    let list = cadcraft_render::build(&req.doc, &req.space, &req.opts);
+    let list = cadcraft_render::build_cached(&req.doc, &req.space, &req.opts, &mut req.cache);
     if cancelled(&req.opts) {
         return None;
     }
@@ -132,7 +136,7 @@ fn run_until(req: Request, mut cancelled: impl FnMut(&Options) -> bool) -> Optio
             Some(BuiltMesh { data, origin, bg, lwdisplay: m.lwdisplay, infinite, ms: crate::now_ms() - t1 })
         }
     };
-    Some(Built { list, build_ms, mesh })
+    Some(Built { list, build_ms, mesh, cache: req.cache })
 }
 
 /// Start building `req` on a worker thread for `key` / `window`; the worker asks `ctx` for a
@@ -198,6 +202,7 @@ mod tests {
                 lwdisplay: false,
                 device: None,
             }),
+            cache: Default::default(),
         };
         let ctx = egui::Context::default();
         let Some(job) = spawn(req, Default::default(), None, &ctx) else { panic!("no worker") };
@@ -218,7 +223,7 @@ mod tests {
     #[test]
     fn cancelled_run_makes_nothing() {
         let opts = Options { cancel: Some(Arc::new(AtomicBool::new(true))), ..Default::default() };
-        let req = Request { doc: Arc::new(Drawing::new_imperial()), space: Space::Model, opts, mesh: None };
+        let req = Request { doc: Arc::new(Drawing::new_imperial()), space: Space::Model, opts, mesh: None, cache: Default::default() };
         assert!(run(req).is_none());
     }
 
@@ -241,6 +246,7 @@ mod tests {
                 lwdisplay: false,
                 device: None,
             }),
+            cache: Default::default(),
         };
         let list = cadcraft_render::build(&doc, &Space::Model, &Options::default());
         let mut converting = 0;

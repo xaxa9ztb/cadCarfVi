@@ -78,6 +78,7 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
         app.canvas.font_generation = fonts;
         app.canvas.list = None;
         app.canvas.job = None;
+        app.canvas.build_cache.clear();
         // The model space seen through a layout's active viewport is drawn apart: rebuilt too.
         app.canvas.vp.key = None;
     }
@@ -138,6 +139,11 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
     // dropping it cancels it.
     app.canvas.job = None;
     let t0 = crate::now_ms();
+    // An edit seen from the same zoom band, inside the area the list was built for, keeps that
+    // area: the build then reuses what it drew for the objects the edit left alone (a new area
+    // would change where hatch patterns are drawn, and so every hatch).
+    let same_band = (app.canvas.key.2, app.canvas.key.3) == (key.2, key.3);
+    let window = if !view_only && app.canvas.list.is_some() && same_band && inside { app.canvas.window } else { build_window(views) };
     let opts = cadcraft_render::Options {
         tolerance: 2f64.powi(band(px)) * 0.5,
         // Two pixels at the band's finest zoom: the list serves every zoom in the band, so its
@@ -149,7 +155,7 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
         lineweights: lwdisplay,
         view_height: st.paper_view().height,
         plot_style_table: None,
-        view: build_window(views),
+        view: window,
         transparency: app.session.settings.transparency_display,
         on_screen: true,
         skip_viewport: split,
@@ -166,14 +172,15 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
             device: app.canvas.gpu_device.clone(),
         });
         let window = opts.view;
-        let req = rebuild::Request { doc: st.doc.clone(), space: st.space.clone(), opts: opts.clone(), mesh };
+        let cache = std::mem::take(&mut app.canvas.build_cache);
+        let req = rebuild::Request { doc: st.doc.clone(), space: st.space.clone(), opts: opts.clone(), mesh, cache };
         if let Some(job) = rebuild::spawn(req, key, window, ctx) {
             app.canvas.job = Some(job);
             return;
         }
     }
     let space = st.space.clone();
-    app.canvas.list = Some(cadcraft_render::build(&st.doc, &space, &opts));
+    app.canvas.list = Some(cadcraft_render::build_cached(&st.doc, &space, &opts, &mut app.canvas.build_cache));
     app.canvas.key = key;
     app.canvas.window = opts.view;
     app.canvas.list_gen = app.canvas.list_gen.wrapping_add(1);
