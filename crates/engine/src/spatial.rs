@@ -104,7 +104,27 @@ pub struct SpatialIndex {
     /// Draw indices of xlines and rays.
     infinite: Vec<u32>,
     len: usize,
+    /// Hit geometry of the costly objects, kept between picks (see [`SpatialIndex::hit_polylines`]).
+    hits: Mutex<HitCache>,
 }
+
+/// The polylines picking tests dimensions, multileaders, block references and pattern hatches
+/// along ([`crate::select::hit_polylines`]): working them out draws the object, about 0.2 ms for
+/// a dimension, and hovering over a drawing whose long dimensions all reach the cursor did that
+/// for some fifty of them at every move of the mouse. Kept per object (by address: the index
+/// holds the object, so the address stays its own) and tolerance, for the drawing tables they
+/// were drawn with; any change there drops them all.
+#[derive(Default)]
+struct HitCache {
+    /// The drawing the polylines were drawn from, without its model-space objects.
+    tables: Option<Drawing>,
+    map: std::collections::HashMap<(usize, u64), Arc<Vec<Vec<cadcraft_geom::Vec2>>>>,
+    /// Points held, to bound the memory.
+    points: usize,
+}
+
+/// Most points [`HitCache`] holds before it starts again.
+const HIT_CACHE_POINTS: usize = 4_000_000;
 
 /// What annotative objects' bounds depend on besides the objects themselves.
 fn anno_key(d: &Drawing) -> (u64, bool) {
@@ -190,7 +210,45 @@ impl SpatialIndex {
             tree,
             infinite,
             len: offset as usize,
+            hits: Mutex::default(),
         }
+    }
+
+    /// The hit polylines of `e`, an object of this index, at tolerance `tol`: the kept ones, else
+    /// `compute`'s, kept for next time. `check` first makes sure the kept ones were drawn from
+    /// tables like `d`'s (a pick asks once, for its first object).
+    pub(crate) fn hit_polylines(
+        &self,
+        d: &Drawing,
+        e: &Arc<Entity>,
+        tol: f64,
+        check: bool,
+        compute: impl FnOnce() -> Vec<Vec<cadcraft_geom::Vec2>>,
+    ) -> Arc<Vec<Vec<cadcraft_geom::Vec2>>> {
+        let key = (Arc::as_ptr(e) as usize, tol.to_bits());
+        {
+            let mut c = self.hits.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if check && !c.tables.as_ref().is_some_and(|t| t.draws_model_like(d)) {
+                let mut tables = d.clone();
+                tables.model = EntityStore::new();
+                *c = HitCache { tables: Some(tables), ..HitCache::default() };
+            }
+            if let Some(p) = c.map.get(&key) {
+                return p.clone();
+            }
+        }
+        let polys = Arc::new(compute());
+        let n: usize = polys.iter().map(Vec::len).sum();
+        let mut c = self.hits.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if c.points.saturating_add(n) > HIT_CACHE_POINTS {
+            c.map.clear();
+            c.points = 0;
+        }
+        if n <= HIT_CACHE_POINTS {
+            c.points += n;
+            c.map.insert(key, polys.clone());
+        }
+        polys
     }
 
     fn same_context(&self, d: &Drawing) -> bool {
