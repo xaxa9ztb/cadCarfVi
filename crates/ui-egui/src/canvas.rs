@@ -190,6 +190,8 @@ pub struct CanvasState {
     pub build_ms: f64,
     pub draw_ms: f64,
     hover_at: Option<Pos2>,
+    /// Frames in a row whose search for the object under the cursor ran out of time.
+    hover_late: u8,
     /// The layers frozen in the active viewport when the object and the cycling badge under the
     /// cursor were last worked out ([`cadcraft_engine::DocState::viewport_frozen`]).
     hover_frozen: Vec<String>,
@@ -807,6 +809,10 @@ fn update_canvas_cursor(
     (raw_world, dyn_frame)
 }
 
+/// Milliseconds a frame spends finding the object under the cursor before it leaves the rest to
+/// the next frame.
+const HOVER_PICK_MS: f64 = 6.0;
+
 fn update_hover(app: &mut CadApp, ui: &egui::Ui, inside: bool, hover_pos: Option<Pos2>, raw_world: Option<Vec2>, scale: f64) {
     // The cursor picks objects (pick box, rollover highlight): "Select objects" and single-object
     // prompts, or no command with PICKFIRST on; SELECTIONPREVIEW says in which of those it shows.
@@ -826,9 +832,26 @@ fn update_hover(app: &mut CadApp, ui: &egui::Ui, inside: bool, hover_pos: Option
         {
             let filter = app.session.settings.previewfilter;
             let ap = app.session.settings.pickbox.max(1.0) * 1.5 / scale;
-            app.canvas.hover = cadcraft_engine::select::pick_in(&st.doc, &st.edit_space(), st.viewport_frozen(), w, ap)
-                .filter(|h| st.doc.entity(*h).is_none_or(|e| !cadcraft_engine::select::preview_filtered(&st.doc, e, filter)));
-            app.canvas.hover_at = hover_pos;
+            // The highlight follows the cursor without holding up the frame: a search that runs
+            // past its time (the whole drawing under the cursor, objects not measured yet) shows
+            // nothing for now and goes on next frame, keeping what it worked out.
+            // Three frames short at one place: the fourth searches to the end, so the highlight
+            // always comes even where the search keeps nothing for next time.
+            let t0 = crate::now_ms();
+            let patient = app.canvas.hover_late >= 3;
+            let out_of_time = || !patient && crate::now_ms() - t0 > HOVER_PICK_MS;
+            match cadcraft_engine::select::pick_in_until(&st.doc, &st.edit_space(), st.viewport_frozen(), w, ap, &out_of_time) {
+                Some(found) => {
+                    app.canvas.hover_late = 0;
+                    app.canvas.hover = found.filter(|h| st.doc.entity(*h).is_none_or(|e| !cadcraft_engine::select::preview_filtered(&st.doc, e, filter)));
+                    app.canvas.hover_at = hover_pos;
+                }
+                None => {
+                    app.canvas.hover = None;
+                    app.canvas.hover_late = app.canvas.hover_late.saturating_add(1);
+                    ui.ctx().request_repaint();
+                }
+            }
         }
     } else {
         app.canvas.hover = None;

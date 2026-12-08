@@ -672,6 +672,41 @@ mod tests {
         }
     }
 
+    /// A pick with a deadline answers as a pick without one while it has time, and once out of
+    /// time gives up rather than answer wrongly.
+    #[test]
+    fn a_pick_out_of_time_gives_up_rather_than_answer_wrongly() {
+        let d = drawing(29, 3000);
+        let mut r = Rng(41);
+        for k in 0..60 {
+            let p = Vec2::new(r.r(-5.0, 105.0), r.r(-5.0, 105.0));
+            let ap = [0.3, 30.0][k % 2];
+            let want = select::pick(&d, &Space::Model, p, ap);
+            assert_eq!(select::pick_in_until(&d, &Space::Model, &[], p, ap, &|| false), Some(want), "p {p:?} ap {ap}");
+        }
+        // Out of time at once, or after its first check: it gives up or answers rightly, never
+        // wrongly.
+        for k in 0..60 {
+            let p = Vec2::new(r.r(-5.0, 105.0), r.r(-5.0, 105.0));
+            let ap = [30.0, 80.0][k % 2];
+            let want = select::pick(&d, &Space::Model, p, ap);
+            let asked = std::cell::Cell::new(0);
+            let second = || {
+                asked.set(asked.get() + 1);
+                asked.get() >= 2
+            };
+            for got in [select::pick_in_until(&d, &Space::Model, &[], p, ap, &|| true), select::pick_in_until(&d, &Space::Model, &[], p, ap, &second)] {
+                assert!(got.is_none_or(|g| g == want), "p {p:?} ap {ap}");
+            }
+        }
+        // Beside the drawing, every object in reach of the search and none under the cursor: it
+        // tests them all, so out of time it gives up.
+        let (p, ap) = (Vec2::new(-150.0, 50.0), 100.0);
+        assert_eq!(select::pick(&d, &Space::Model, p, ap), None);
+        assert_eq!(select::pick_in_until(&d, &Space::Model, &[], p, ap, &|| true), None);
+        assert_eq!(select::pick_in_until(&d, &Space::Model, &[], p, ap, &|| false), Some(None));
+    }
+
     /// Past 1,024 candidates a pick through a viewport skips the layers frozen there, both where
     /// it reads the index topmost first and where it sorts the candidates below those it read.
     #[test]
