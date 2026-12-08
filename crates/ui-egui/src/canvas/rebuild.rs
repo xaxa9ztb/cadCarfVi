@@ -9,11 +9,14 @@
 //! builds the new one. A view that needs a different list cancels the build in flight (dropping
 //! its [`Job`] sets the build's cancel flag, see `cadcraft_render::Options::cancel`) and starts
 //! one for itself, so a long scroll through many zoom bands builds only for where it stops.
-//! Edits still rebuild at once, so a change is never drawn late. The web build has no threads and
-//! rebuilds synchronously.
+//! Edits still rebuild at once, so a change is never drawn late. The web build has no threads: it
+//! builds a slice at a time between frames instead ([`cadcraft_render::SteppedBuild`]), so a large
+//! drawing no longer freezes the page for the whole build while you zoom.
 
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use cadcraft_color::Rgb;
@@ -69,13 +72,36 @@ pub(super) struct BuiltMesh {
 pub(super) struct Job {
     pub key: super::ListKey,
     pub window: Option<Bounds2>,
-    rx: Receiver<Built>,
-    cancel: Arc<AtomicBool>,
+    work: Work,
 }
+
+enum Work {
+    /// On a worker thread, which sends the result.
+    #[cfg(not(target_arch = "wasm32"))]
+    Thread { rx: Receiver<Built>, cancel: Arc<AtomicBool> },
+    /// On the UI thread, a slice per frame (see [`Steps`]).
+    Steps(Box<std::cell::RefCell<Steps>>),
+}
+
+/// A build done between frames: each [`Job::poll`] works for at most [`SLICE_MS`].
+struct Steps {
+    build: cadcraft_render::SteppedBuild,
+    mesh: Option<MeshRequest>,
+    /// The list, once built, waiting for its mesh (made in the next slice).
+    list: Option<(DisplayList, cadcraft_render::BuildCache)>,
+    build_ms: f64,
+    ctx: egui::Context,
+}
+
+/// Milliseconds of each frame a build on the UI thread may take.
+const SLICE_MS: f64 = 12.0;
 
 impl Drop for Job {
     fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Work::Thread { cancel, .. } = &self.work {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -84,15 +110,23 @@ pub(super) enum Poll {
     Pending,
     Done(Box<Built>),
     /// The worker died without a result (it panicked).
+    #[cfg(not(target_arch = "wasm32"))]
     Lost,
 }
 
 impl Job {
     pub fn poll(&self) -> Poll {
-        match self.rx.try_recv() {
-            Ok(b) => Poll::Done(Box::new(b)),
-            Err(TryRecvError::Empty) => Poll::Pending,
-            Err(TryRecvError::Disconnected) => Poll::Lost,
+        match &self.work {
+            #[cfg(not(target_arch = "wasm32"))]
+            Work::Thread { rx, .. } => match rx.try_recv() {
+                Ok(b) => Poll::Done(Box::new(b)),
+                Err(TryRecvError::Empty) => Poll::Pending,
+                Err(TryRecvError::Disconnected) => Poll::Lost,
+            },
+            Work::Steps(steps) => match steps.try_borrow_mut() {
+                Ok(mut s) => s.slice(),
+                Err(_) => Poll::Pending,
+            },
         }
     }
 
@@ -104,6 +138,7 @@ impl Job {
 
 /// Build `req` on the calling thread; `None` once it has been cancelled (the partial list and
 /// any vertex data made for it are thrown away).
+#[cfg(not(target_arch = "wasm32"))]
 fn run(req: Request) -> Option<Built> {
     run_until(req, Options::cancelled)
 }
@@ -111,6 +146,7 @@ fn run(req: Request) -> Option<Built> {
 /// [`run`], asking `cancelled` whether the build has been cancelled: once the list is built (the
 /// list build itself watches `req.opts`), while it is converted to vertex data (see
 /// [`crate::gpu::build_mesh_until`]) and before any buffers are made from that.
+#[cfg(not(target_arch = "wasm32"))]
 fn run_until(mut req: Request, mut cancelled: impl FnMut(&Options) -> bool) -> Option<Built> {
     let t0 = crate::now_ms();
     let list = cadcraft_render::build_cached(&req.doc, &req.space, &req.opts, &mut req.cache);
@@ -118,37 +154,75 @@ fn run_until(mut req: Request, mut cancelled: impl FnMut(&Options) -> bool) -> O
         return None;
     }
     let build_ms = crate::now_ms() - t0;
-    let mesh = match req.mesh {
+    let mesh = match &req.mesh {
         None => None,
-        Some(m) => {
-            let t1 = crate::now_ms();
-            let origin = crate::gpu::choose_origin(&list.bounds, m.view_center, m.view_height);
-            let bg = if list.sheet.is_some() { m.paper_bg } else { m.model_bg };
-            // Cancelled while converting: no result at all, not a list without its mesh.
-            let mut data = crate::gpu::build_mesh_until(&list, origin, bg, m.lwdisplay, || cancelled(&req.opts))?;
-            if cancelled(&req.opts) {
-                return None;
-            }
-            if let Some(device) = &m.device {
-                data.upload_now(device);
-            }
-            let infinite = list.prims.iter().enumerate().filter(|(_, p)| matches!(p.kind, Kind::Infinite { .. })).map(|(i, _)| i).collect();
-            Some(BuiltMesh { data, origin, bg, lwdisplay: m.lwdisplay, infinite, ms: crate::now_ms() - t1 })
-        }
+        // Cancelled while converting: no result at all, not a list without its mesh.
+        Some(m) => Some(make_mesh(&list, m, || cancelled(&req.opts))?),
     };
     Some(Built { list, build_ms, mesh, cache: req.cache })
 }
 
+/// `list` converted for the GPU as `m` asks; `None` once `cancelled` says so.
+fn make_mesh(list: &DisplayList, m: &MeshRequest, mut cancelled: impl FnMut() -> bool) -> Option<BuiltMesh> {
+    let t1 = crate::now_ms();
+    let origin = crate::gpu::choose_origin(&list.bounds, m.view_center, m.view_height);
+    let bg = if list.sheet.is_some() { m.paper_bg } else { m.model_bg };
+    let mut data = crate::gpu::build_mesh_until(list, origin, bg, m.lwdisplay, &mut cancelled)?;
+    if cancelled() {
+        return None;
+    }
+    if let Some(device) = &m.device {
+        data.upload_now(device);
+    }
+    let infinite = list.prims.iter().enumerate().filter(|(_, p)| matches!(p.kind, Kind::Infinite { .. })).map(|(i, _)| i).collect();
+    Some(BuiltMesh { data, origin, bg, lwdisplay: m.lwdisplay, infinite, ms: crate::now_ms() - t1 })
+}
+
+impl Steps {
+    fn new(req: Request, ctx: &egui::Context) -> Self {
+        let build = cadcraft_render::SteppedBuild::new(req.doc, req.space, &req.opts, req.cache);
+        Steps { build, mesh: req.mesh, list: None, build_ms: 0.0, ctx: ctx.clone() }
+    }
+
+    /// Work for one slice: draw objects, or once the list is done, convert it for the GPU.
+    fn slice(&mut self) -> Poll {
+        let t0 = crate::now_ms();
+        let Some((list, cache)) = self.list.take() else {
+            let built = self.build.step(&|| crate::now_ms() - t0 > SLICE_MS);
+            self.build_ms += crate::now_ms() - t0;
+            match built {
+                None => {}
+                // The list without a mesh is done; one with a mesh gets it in the next slice.
+                Some((list, cache)) if self.mesh.is_none() => return Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh: None, cache })),
+                Some(done) => self.list = Some(done),
+            }
+            self.ctx.request_repaint();
+            return Poll::Pending;
+        };
+        let mesh = self.mesh.as_ref().and_then(|m| make_mesh(&list, m, || false));
+        Poll::Done(Box::new(Built { list, build_ms: self.build_ms, mesh, cache }))
+    }
+}
+
+/// A job that builds `req` on the UI thread, a slice each time it is polled.
+fn stepped(req: Request, key: super::ListKey, window: Option<Bounds2>, ctx: &egui::Context) -> Job {
+    ctx.request_repaint();
+    Job { key, window, work: Work::Steps(Box::new(std::cell::RefCell::new(Steps::new(req, ctx)))) }
+}
+
 /// Start building `req` on a worker thread for `key` / `window`; the worker asks `ctx` for a
-/// frame when it is done. `None` when there are no threads (the web build) or none could be
-/// started: the caller builds synchronously.
+/// frame when it is done. Without threads (the web build), or when none could be started, the
+/// job builds on the UI thread a slice per frame instead.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn spawn(mut req: Request, key: super::ListKey, window: Option<Bounds2>, ctx: &egui::Context) -> Option<Job> {
     let (tx, rx) = std::sync::mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     req.opts.cancel = Some(cancel.clone());
-    let ctx = ctx.clone();
+    // Kept for the UI thread, should no thread start (the worker takes `req`).
+    let fallback = Request { doc: req.doc.clone(), space: req.space.clone(), opts: Options { cancel: None, ..req.opts.clone() }, mesh: None, cache: Default::default() };
+    let worker_ctx = ctx.clone();
     let spawned = std::thread::Builder::new().name("cadcraft-regen".into()).spawn(move || {
+        let ctx = worker_ctx;
         // A panic drops `tx` unsent: the canvas sees the job as lost and builds on its own. A
         // cancelled build sends nothing either, but its job is gone and nobody is listening.
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(req))) {
@@ -164,17 +238,17 @@ pub(super) fn spawn(mut req: Request, key: super::ListKey, window: Option<Bounds
         }
     });
     match spawned {
-        Ok(_) => Some(Job { key, window, rx, cancel }),
+        Ok(_) => Some(Job { key, window, work: Work::Thread { rx, cancel } }),
         Err(e) => {
-            log::warn!("canvas: could not start a regen thread ({e}); rebuilding on the UI thread");
-            None
+            log::warn!("canvas: could not start a regen thread ({e}); rebuilding on the UI thread a slice per frame");
+            Some(stepped(fallback, key, window, ctx))
         }
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(super) fn spawn(_req: Request, _key: super::ListKey, _window: Option<Bounds2>, _ctx: &egui::Context) -> Option<Job> {
-    None
+pub(super) fn spawn(req: Request, key: super::ListKey, window: Option<Bounds2>, ctx: &egui::Context) -> Option<Job> {
+    Some(stepped(req, key, window, ctx))
 }
 
 #[cfg(test)]
@@ -218,6 +292,35 @@ mod tests {
         let Some(mesh) = built.mesh else { panic!("no mesh") };
         assert_eq!(mesh.bg, Rgb(0, 0, 0));
         assert!(mesh.data.line_vertices() >= 2);
+    }
+
+    #[test]
+    fn a_build_on_the_ui_thread_comes_in_slices_and_matches_a_synchronous_one() {
+        use cadcraft_geom::Vec3;
+        let mut d = Drawing::new_imperial();
+        for i in 0..3000 {
+            let line = cadcraft_doc::Line { a: Vec3::new(f64::from(i), 0.0, 0.0), b: Vec3::new(f64::from(i) + 0.5, 5.0, 0.0) };
+            let Ok(_) = d.add(&Space::Model, cadcraft_doc::Common::default(), cadcraft_doc::EntityKind::Line(line)) else { panic!("add") };
+        }
+        let doc = Arc::new(d);
+        let opts = Options { on_screen: true, ..Options::default() };
+        let sync = cadcraft_render::build(&doc, &Space::Model, &opts);
+        let mesh = MeshRequest { view_center: Vec2::ZERO, view_height: 20.0, model_bg: Rgb(0, 0, 0), paper_bg: Rgb(255, 255, 255), lwdisplay: false, device: None };
+        let req = Request { doc, space: Space::Model, opts, mesh: Some(mesh), cache: Default::default() };
+        let job = stepped(req, Default::default(), None, &egui::Context::default());
+        let mut polls = 0;
+        let built = loop {
+            polls += 1;
+            match job.poll() {
+                Poll::Done(b) => break b,
+                Poll::Pending => {}
+                Poll::Lost => panic!("lost"),
+            }
+        };
+        // The list in one slice at least, its GPU data in a later one.
+        assert!(polls > 1);
+        assert_eq!(built.list.verts, sync.verts);
+        assert!(built.mesh.is_some_and(|m| m.data.line_vertices() == 2 * sync.prims.len()));
     }
 
     #[test]
@@ -283,7 +386,7 @@ mod tests {
     fn dropping_a_job_cancels_its_build() {
         let (_tx, rx) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        drop(Job { key: Default::default(), window: None, rx, cancel: cancel.clone() });
+        drop(Job { key: Default::default(), window: None, work: Work::Thread { rx, cancel: cancel.clone() } });
         assert!(cancel.load(Ordering::Relaxed));
     }
 }
