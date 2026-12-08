@@ -5,6 +5,32 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.12 (2026-12-08)
+
+### Tính năng và cải tiến
+
+- README có thêm mục "Vì sao chọn CADVie" tóm tắt các ưu điểm chính: miễn phí, tiếng Việt, mở DWG/DXF, bản web trên máy tính và điện thoại, bản portable, tự cập nhật, in PDF hàng loạt, công cụ chữ, tự động hoá. (#72)
+- Dòng lệnh: khi danh sách gợi ý lệnh hiện ra, phím mũi tên lên/xuống di chuyển trong danh sách (như AutoCAD); Enter hoặc Space chạy lệnh đang chọn, Tab điền tên lệnh. (#73)
+- Bấm chuột vào một dòng gợi ý sẽ chạy lệnh đó và lưu vào lịch sử dòng lệnh. (#73)
+- Vẽ, sửa, xóa, hoàn tác trên bản vẽ lớn không còn làm khựng màn hình lâu: CADVie chỉ dựng lại hình của những đối tượng vừa thay đổi thay vì toàn bộ bản vẽ. (#74)
+- Rê chuột để chọn đối tượng trên bản vẽ có nhiều kích thước (DIM), multileader, block nhanh hơn nhiều: hình dùng để thử trúng được nhớ lại thay vì dựng lại ở mỗi lần di chuột. (#75)
+- Sửa lỗi HATCH bị treo khi chọn điểm trong bản vẽ trống (hoặc bản vẽ mà mọi đối tượng nằm tại một điểm). (#76)
+- Rê chuột khi nhìn toàn bộ bản vẽ lớn không còn giật: việc tìm đối tượng dưới con trỏ để tô sáng không bao giờ giữ một khung hình quá 6 ms. (#77)
+- Sau mỗi lệnh vẽ hoặc sửa trên bản vẽ lớn, màn hình không còn khựng: chỉ phần hình bị thay đổi được ghép và nạp lại lên card đồ họa. (#78)
+- Bản web: khi zoom hoặc pan ra ngoài vùng đã vẽ, bản vẽ lớn được vẽ lại dần qua nhiều khung hình thay vì đứng hình cho tới khi vẽ xong; trong lúc đó vẫn hiện hình cũ. (#79)
+- Mở bản vẽ lớn (từ 3.000 đối tượng) không còn đứng hình: bản vẽ được dựng ở nền và hiện ra khi xong. (#80)
+- Bản web: bước chuyển dữ liệu hình lên card đồ họa sau khi zoom cũng được chia nhỏ, khung hình lâu nhất khi vẽ lại giảm từ khoảng 33 ms xuống khoảng 19 ms. (#80)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.12: vẽ, sửa, chọn và mở bản vẽ lớn mượt hơn nhiều (sau mỗi lệnh sửa không còn khựng, rê chuột chọn nhanh, mở bản vẽ lớn không đứng hình, bản web zoom không đứng hình); dòng lệnh chọn được gợi ý bằng phím mũi tên hoặc chuột. (#81)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.11 (77e425f)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.11...v0.21.12
+
 ## v0.21.11 (2026-12-07)
 
 ### Tính năng và cải tiến
