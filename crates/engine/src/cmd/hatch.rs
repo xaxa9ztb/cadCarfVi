@@ -343,7 +343,9 @@ fn trace_loops_at(s: &Session, p: Vec2) -> Result<Vec<HatchLoop>> {
     // lies inside the area searched (with room for the gap tolerance) is the drawing's own: any
     // curve that crosses it, or closes a gap of it, reaches into that area and was traced too.
     let span = ext.width() + ext.height();
-    let mut half = if span.is_finite() { span / 256.0 } else { f64::INFINITY };
+    // An empty drawing, or one whose objects all lie on one point, has no size to start from:
+    // searching everything at once is then as cheap, and widening a zero-sized area never ends.
+    let mut half = if span.is_finite() && span > 0.0 { span / 256.0 } else { f64::INFINITY };
     let (found, owners, pieces, ftol) = loop {
         let area = Bounds2::new(p - Vec2::new(half, half), p + Vec2::new(half, half));
         let whole = !half.is_finite() || area.contains_box(&ext);
@@ -1100,6 +1102,16 @@ mod tests {
     /// How many hatches the drawing has.
     fn hatch_count(s: &Session) -> usize {
         s.doc().unwrap().model.iter().filter(|e| matches!(e.kind, EntityKind::Hatch(_))).count()
+    }
+
+    #[test]
+    fn a_pick_in_a_drawing_without_size_finds_no_boundary() {
+        // Empty, and with every object on one point: the area searched used to start at size 0
+        // and widen forever.
+        let mut s = Session::new();
+        assert!(loops_at(&s, Vec2::new(1.0, 2.0)).is_err());
+        s.execute("point", &json!({"at": [5, 5]})).unwrap();
+        assert!(loops_at(&s, Vec2::new(1.0, 2.0)).is_err());
     }
 
     /// The closed 4000 × 2000 polyline the older LISP routines draw before they hatch it.
