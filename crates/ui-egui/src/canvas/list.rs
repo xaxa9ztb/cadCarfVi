@@ -71,6 +71,10 @@ pub(super) fn font_generation() -> u64 {
     cadcraft_fonts::ttf::generation().wrapping_add(cadcraft_fonts::shx::generation() << 32)
 }
 
+/// Objects from which a drawing opened is built in the background (see `ensure_list`): a small
+/// one is built at once, so it shows in the first frame.
+const FRESH_IN_BACKGROUND: usize = 3000;
+
 pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], ctx: &egui::Context) {
     let px = 1.0 / xf.scale;
     let fonts = font_generation();
@@ -112,9 +116,9 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
         match job.poll() {
             rebuild::Poll::Pending => {}
             rebuild::Poll::Done(built) => {
-                let (job_key, window) = (job.key, job.window);
+                let (job_key, window, fresh) = (job.key, job.window, job.fresh);
                 app.canvas.job = None;
-                if app.canvas.list.is_some() && same_content(&job_key, &key) {
+                if (app.canvas.list.is_some() || fresh) && same_content(&job_key, &key) {
                     app.canvas.install(job_key, window, *built);
                 }
             }
@@ -133,7 +137,10 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
     }
     // Only the view moved: keep drawing the current list and build the new one in the background.
     let view_only = app.canvas.list.is_some() && same_content(&app.canvas.key, &key);
-    if view_only && app.canvas.job.as_ref().is_some_and(|j| j.serves(&key, &visible)) {
+    // A large drawing just opened (or switched to) is built in the background too: the window
+    // stays responsive and the drawing appears when it is built.
+    let fresh = app.canvas.list.is_none() && app.canvas.key.0 != key.0 && st.doc.model.len() >= FRESH_IN_BACKGROUND;
+    if (view_only || fresh) && app.canvas.job.as_ref().is_some_and(|j| j.serves(&key, &visible)) {
         return;
     }
     // A build for another view, or for a drawing that has since changed, is no longer wanted:
@@ -162,7 +169,7 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
         skip_viewport: split,
         cancel: None,
     };
-    if view_only {
+    if view_only || fresh {
         let t = Tokens::get();
         let mesh = app.canvas.gpu.is_some().then(|| rebuild::MeshRequest {
             view_center: xf.center,
@@ -175,7 +182,8 @@ pub(super) fn ensure_list(app: &mut CadApp, xf: &Xf, views: &[(Bounds2, f64)], c
         let window = opts.view;
         let cache = std::mem::take(&mut app.canvas.build_cache);
         let req = rebuild::Request { doc: st.doc.clone(), space: st.space.clone(), opts: opts.clone(), mesh, cache };
-        if let Some(job) = rebuild::spawn(req, key, window, ctx) {
+        if let Some(mut job) = rebuild::spawn(req, key, window, ctx) {
+            job.fresh = fresh;
             app.canvas.job = Some(job);
             return;
         }
