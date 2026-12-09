@@ -5,6 +5,23 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.13 (2026-12-09)
+
+### Tính năng và cải tiến
+
+- Điện thoại (màn hình hẹp): thanh trạng thái lại hiện tab Model, nút "+" và danh sách layout để chuyển giữa Model và các layout. Các nút bật/tắt ít dùng được ẩn bớt trên màn hẹp; Bắt điểm, Ortho và Cài đặt hỗ trợ vẽ vẫn còn. (#82) (#83)
+- Bộ sửa chữ (MTEXT) không còn hiện chữ trắng trên nền giấy trắng của layout: màu 7 hiện đen trên nền sáng và trắng trên nền tối, giống cách bản vẽ hiển thị; màu quá gần màu nền cũng được hiện bằng đen/trắng để đọc được. Màu thật của chữ trong bản vẽ không đổi. (#84) (#85)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.13: trên điện thoại lại chuyển được giữa Model và các layout (#82); bộ sửa chữ không còn hiện chữ trắng trên giấy trắng của layout (#84). (#86)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.12 (62c485c)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.12...v0.21.13
+
 ## v0.21.12 (2026-12-08)
 
 ### Tính năng và cải tiến
