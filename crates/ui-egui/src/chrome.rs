@@ -271,6 +271,12 @@ fn elided(p: &egui::Painter, text: &str, font: egui::FontId, color: egui::Color3
 
 /// Widest layout tab name before it is cut with "…".
 const LAYOUT_TAB_TEXT: f32 = 150.0;
+/// Room on the status bar kept for the Model tab and one layout tab before the toggles.
+const LAYOUT_ROOM_MIN: f32 = 150.0;
+/// The status bar toggles a narrow bar drops, in this order, to keep [`LAYOUT_ROOM_MIN`]. Object
+/// Snap, Ortho and Drafting Settings always stay.
+const TOGGLES_GIVE_WAY: [&str; 11] =
+    ["ui.noop", "isodraft", "transparencydisplay", "lwdisplay", "annovisible.toggle", "qpmode", "otrack", "dynmode", "snap", "grid", "polar"];
 /// Room the layout tabs leave for the coordinates and messages.
 const STATUS_READOUT_MIN: f32 = 150.0;
 
@@ -363,7 +369,7 @@ pub fn status_bar(app: &mut CadApp, ui: &mut egui::Ui) {
         let s = app.session.settings.clone();
         let anno_all = app.session.doc().is_ok_and(|d| d.anno_all_visible());
         use cadcraft_engine::snap::mode;
-        let toggles: Vec<(Icon, bool, &str, &str)> = vec![
+        let mut toggles: Vec<(Icon, bool, &str, &str)> = vec![
             (Icon::Grid, s.gridmode, "grid", "Grid (F7)"),
             (Icon::Snap, s.snapmode, "snap", "Snap Mode (F9)"),
             (Icon::Ortho, s.orthomode, "ortho", "Ortho Mode (F8)"),
@@ -380,6 +386,15 @@ pub fn status_bar(app: &mut CadApp, ui: &mut egui::Ui) {
             (Icon::Gear, false, "ui.dialog.dsettings", "Drafting Settings"),
         ];
         let size = 20.0;
+        // On a narrow bar (a phone) the toggles that don't fit give way to the layout tabs (#82),
+        // the least used first; every one of them stays in Drafting Settings or the menus.
+        let fit = ((r.right() - 8.0 - x - LAYOUT_ROOM_MIN) / (size + 4.0)).floor().max(0.0) as usize;
+        for cmd in TOGGLES_GIVE_WAY {
+            if toggles.len() <= fit {
+                break;
+            }
+            toggles.retain(|(_, _, c, _)| *c != cmd);
+        }
         let rx = r.right() - 8.0 - toggles.len() as f32 * (size + 4.0);
         // Coordinates, in the current UCS.
         let coord = app.canvas.cursor.map(|c| {
@@ -425,7 +440,8 @@ pub fn status_bar(app: &mut CadApp, ui: &mut egui::Ui) {
             tabs.extend(ls.iter().map(|l| l.name.clone()));
         }
         let shown_name = |i: usize, name: &str| if i == 0 { crate::tl!("Model").to_string() } else { name.to_string() };
-        let limit = (coord_right - STATUS_READOUT_MIN).max(x);
+        // The readout gives way first on a narrow bar, down to the room the tabs need.
+        let limit = (coord_right - STATUS_READOUT_MIN).max((x + LAYOUT_ROOM_MIN).min(coord_right)).max(x);
         let labels: Vec<_> =
             tabs.iter().enumerate().map(|(i, n)| elided(&p, &shown_name(i, n), crate::theme::body(), t.text, LAYOUT_TAB_TEXT)).collect();
         let widths: Vec<f32> = labels.iter().map(|(g, _)| g.size().x + 26.0 + 2.0).collect();

@@ -78,7 +78,7 @@ fn check_status_labels_case(width: f32, height: f32, scale: f32, message: bool, 
 #[test]
 fn status_labels_never_overlap_at_standard_and_compact_sizes() {
     let mut overlaps = Vec::new();
-    for (width, height) in [(1200.0, 760.0), (900.0, 560.0)] {
+    for (width, height) in [(1200.0, 760.0), (900.0, 560.0), (307.0, 581.0)] {
         for scale in [1.0, 2.0] {
             for message in [false, true] {
                 check_status_labels_case(width, height, scale, message, &mut overlaps);
@@ -155,4 +155,32 @@ fn toolbar_plot_preview_opens_dialog() {
     h.get_by_label("Plot Preview").click();
     h.run_steps(3);
     assert_eq!(h.state().ui.dialog.as_deref(), Some("preview"));
+}
+
+/// A phone held upright (#82): the status bar toggles leave room for the layout tabs, so the
+/// drawing can go from Model to a layout and back.
+#[test]
+fn a_phone_screen_can_switch_between_model_and_layouts() {
+    for touch in [cadcraft_ui_egui::touch::TouchPref::Off, cadcraft_ui_egui::touch::TouchPref::On] {
+        let mut h = harness(307.0, 581.0, 1.0, false);
+        h.state_mut().ui.touch = touch;
+        h.run_steps(5);
+        let bar = 581.0 - 60.0;
+        let model = h.get_by_role_and_label(egui::accesskit::Role::Tab, "Model").rect();
+        assert!(model.top() >= bar && model.width() > 20.0 && model.right() <= 307.0, "{touch:?}: Model tab off the status bar: {model:?}");
+        // Layout1 as a tab, or through the layout list.
+        match h.query_by_role_and_label(egui::accesskit::Role::Tab, "Layout1") {
+            Some(tab) => tab.click(),
+            None => {
+                h.get_all_by_label("Layout list").next().unwrap().click();
+                h.run_steps(3);
+                h.get_by_label("Layout1").click();
+            }
+        }
+        h.run_steps(3);
+        assert_eq!(h.state().session.state().unwrap().space, cadcraft_engine::doc::Space::Paper("Layout1".into()), "{touch:?}");
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "Model").click();
+        h.run_steps(3);
+        assert_eq!(h.state().session.state().unwrap().space, cadcraft_engine::doc::Space::Model, "{touch:?}");
+    }
 }
