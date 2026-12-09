@@ -228,7 +228,7 @@ pub fn show(app: &mut CadApp, ctx: &egui::Context) {
         egui::Frame::NONE.fill(bg).stroke(Stroke::new(1.0, t.accent)).show(ui, |ui| {
             ui.set_width(width + 2.0 * MARGIN);
             ruler(ui, &mut st, px, width + 2.0 * MARGIN, base_h);
-            text_box(ui, &mut st, base_h, font_px, width, fixed, ink);
+            text_box(ui, &mut st, base_h, font_px, width, fixed, (bg, ink));
         });
     });
     // The press is read first and the layer looked up after: `layer_id_at` takes the context's
@@ -303,6 +303,33 @@ pub(crate) fn drawing_colors(app: &CadApp, t: &Tokens) -> (Color32, Color32) {
 fn ink_on(bg: Color32) -> Color32 {
     let light = u32::from(bg.r()) * 299 + u32::from(bg.g()) * 587 + u32::from(bg.b()) * 114 > 128_000;
     if light { Color32::BLACK } else { Color32::WHITE }
+}
+
+/// A run's colour as the editor shows it on `bg` (#84): colour 7 takes `ink`, black on paper and
+/// white on a dark drawing area, as the drawing shows it; any other colour too close to `bg` to
+/// read (white text on white paper) is also shown in `ink`. The drawing keeps the real colour.
+fn readable(c: MTextColor, bg: Color32, ink: Color32) -> Color32 {
+    if c == MTextColor::Aci(7) {
+        return ink;
+    }
+    let shown = color32(c);
+    if contrast(shown, bg) < MIN_CONTRAST { ink } else { shown }
+}
+
+/// The least contrast ratio a coloured run keeps against the editor's background.
+const MIN_CONTRAST: f32 = 1.5;
+
+/// The WCAG contrast ratio of two colours, 1 (the same) to 21 (black on white).
+fn contrast(a: Color32, b: Color32) -> f32 {
+    fn luminance(c: Color32) -> f32 {
+        let lin = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+    }
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
 /// Close (keep the text) and Cancel, with the Ctrl+Enter hint.
@@ -693,7 +720,7 @@ fn ruler(ui: &mut egui::Ui, st: &mut State, px: f32, width: f32, base_h: f64) {
 /// MTEXT editor area with the formatted preview, `px` points per em for a `base_h` text, in
 /// `ink`; restores a pending caret position first. A `fixed` box wraps lines at `width`; otherwise
 /// lines run on and the box follows them (the laid-out size goes to `st.size`).
-fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32, fixed: bool, ink: Color32) {
+fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32, fixed: bool, (bg, ink): (Color32, Color32)) {
     let id = edit_id();
     if let Some(at) = st.caret.take() {
         let mut s = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
@@ -714,7 +741,7 @@ fn text_box(ui: &mut egui::Ui, st: &mut State, base_h: f64, px: f32, width: f32,
                 return;
             }
             let size = f.height.map_or(px, |h| stepped(px * (h / base_h) as f32));
-            let color = f.color.map_or(default_color, color32);
+            let color = f.color.map_or(default_color, |c| readable(c, bg, ink));
             job.append(
                 run,
                 0.0,
@@ -834,6 +861,20 @@ fn align_rows(galley: Arc<egui::Galley>, fmt: &Formatted, attach: u8, width: f32
 mod tests {
     use super::*;
     use cadcraft_engine::Session;
+
+    /// #84: white set inside the text (colour 7, or white as a true colour) was drawn white on a
+    /// layout's white paper. It reads on either background now; other colours keep theirs.
+    #[test]
+    fn inline_colours_stay_readable_on_paper_and_on_a_dark_drawing_area() {
+        let white = MTextColor::Rgb(0x00ff_ffff);
+        for (bg, ink) in [(Color32::WHITE, Color32::BLACK), (Color32::from_rgb(0x21, 0x28, 0x30), Color32::WHITE)] {
+            assert_eq!(readable(MTextColor::Aci(7), bg, ink), ink, "colour 7 is drawn as the drawing shows it");
+            assert!(contrast(readable(white, bg, ink), bg) >= MIN_CONTRAST);
+            assert!(contrast(readable(MTextColor::Rgb(0), bg, ink), bg) >= MIN_CONTRAST);
+            let red = readable(MTextColor::Aci(1), bg, ink);
+            assert_eq!(red, color32(MTextColor::Aci(1)), "a colour that reads keeps its colour");
+        }
+    }
     use egui::accesskit::Role;
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -860,7 +901,7 @@ mod tests {
         let mut harness = Harness::builder().with_size(vec2(1100.0, 300.0)).with_context_setup(install_diameter_glyph).build_ui_state(
             |ui, state| {
                 toolbar(ui, state, 2.5);
-                text_box(ui, state, 2.5, 20.0, 1000.0, true, Color32::BLACK);
+                text_box(ui, state, 2.5, 20.0, 1000.0, true, (Color32::WHITE, Color32::BLACK));
             },
             state,
         );
@@ -894,7 +935,7 @@ mod tests {
         let mut harness = Harness::builder().with_size(vec2(1100.0, 300.0)).build_ui_state(
             |ui, state| {
                 toolbar(ui, state, 2.5);
-                text_box(ui, state, 2.5, 20.0, 1000.0, true, Color32::BLACK);
+                text_box(ui, state, 2.5, 20.0, 1000.0, true, (Color32::WHITE, Color32::BLACK));
             },
             state,
         );
