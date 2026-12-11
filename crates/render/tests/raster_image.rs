@@ -344,3 +344,24 @@ fn two_references_share_one_set_of_pixels() {
     let kinds: Vec<Kind> = list.prims.iter().map(|p| p.kind).filter(|k| matches!(k, Kind::Image { .. })).collect();
     assert_eq!(kinds, [Kind::Image { index: 0 }, Kind::Image { index: 1 }]);
 }
+
+/// An OLE2FRAME over the 10 x 10 square (upper-left corner, then lower-right).
+fn ole_drawing(loaded: bool) -> Drawing {
+    use cadcraft_doc::{RawTag, Unknown};
+    let tag = |code: i32, v: f64| RawTag { code, value: v.to_string() };
+    let ole = Unknown { dxf_type: "OLE2FRAME".into(), tags: vec![tag(10, 0.0), tag(20, 10.0), tag(11, 10.0), tag(21, 0.0)], graphics: Vec::new() };
+    let mut d = Drawing::new_imperial();
+    let h = d.add(&Space::Model, Common::default(), EntityKind::Unknown(ole)).unwrap();
+    if loaded {
+        d.rasters.insert(&cadcraft_doc::ole_raster_key(h), pixels());
+    }
+    d
+}
+
+#[test]
+fn an_ole_object_shows_its_picture_upright_in_its_frame() {
+    // Top row red and green, bottom row blue and white, as in the picture.
+    shows(quarters(&ole_drawing(true)), [RED, GREEN, BLUE, WHITE]);
+    let none = build(&ole_drawing(false), &Space::Model, &Options::default());
+    assert!(none.images.is_empty() && none.prims.iter().all(|p| !matches!(p.kind, Kind::Image { .. })));
+}

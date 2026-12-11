@@ -868,6 +868,8 @@ fn marks(s: &mut Surface<'_>, p: &SheetPage, groups: &Groups, fonts: &mut fonts:
     let white = Rgb(255, 255, 255);
     let mut batch: Option<(StrokeStyle, PathBuilder)> = None;
     let mut layer: Option<OcgId> = None;
+    // Each raster written once, however often it is drawn.
+    let mut pictures: Pictures = Vec::new();
     for (i, prim) in list.prims.iter().enumerate() {
         let want = list.prim_layers.get(i).and_then(|l| groups.ids.get(l)).copied();
         if want != layer {
@@ -899,8 +901,12 @@ fn marks(s: &mut Surface<'_>, p: &SheetPage, groups: &Groups, fonts: &mut fonts:
                 }
             }
             Kind::Point => point(s, &mut batch, &p.map, raw, m),
-            // Raster images are not written to PDF yet: their frame is.
-            Kind::Image { .. } => {}
+            Kind::Image { index } => {
+                flush(s, &mut batch);
+                if let Some(img) = list.images.get(index as usize) {
+                    image(s, p, img, t, &mut pictures);
+                }
+            }
         }
     }
     flush(s, &mut batch);
@@ -994,6 +1000,105 @@ fn fill_tris(s: &mut Surface<'_>, p: &SheetPage, raw: &[Vec2], rgb: Rgb, t: u8) 
     }
     if let Some(path) = pb.finish() {
         fill_path(s, &path, rgb, t);
+    }
+}
+
+/// The rasters written so far, with their PDF images (`None`: it could not be written).
+type Pictures = Vec<(std::sync::Arc<cadcraft_doc::Raster>, Option<kr::image::Image>)>;
+
+/// A raster's pixels as the PDF writer takes them: colour and alpha in separate channels. Hashed
+/// by the raster's identity, which is cheap; the same raster is one image in the file.
+#[derive(Clone)]
+struct PdfRaster {
+    raster: std::sync::Arc<cadcraft_doc::Raster>,
+    rgb: std::sync::Arc<Vec<u8>>,
+    alpha: Option<std::sync::Arc<Vec<u8>>>,
+}
+
+impl std::hash::Hash for PdfRaster {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::sync::Arc::as_ptr(&self.raster).hash(state);
+        (self.raster.width(), self.raster.height()).hash(state);
+    }
+}
+
+impl kr::image::CustomImage for PdfRaster {
+    fn color_channel(&self) -> &[u8] {
+        &self.rgb
+    }
+    fn alpha_channel(&self) -> Option<&[u8]> {
+        self.alpha.as_deref().map(Vec::as_slice)
+    }
+    fn bits_per_component(&self) -> kr::image::BitsPerComponent {
+        kr::image::BitsPerComponent::Eight
+    }
+    fn size(&self) -> (u32, u32) {
+        (self.raster.width(), self.raster.height())
+    }
+    fn icc_profile(&self) -> Option<&[u8]> {
+        None
+    }
+    fn color_space(&self) -> kr::image::ImageColorspace {
+        kr::image::ImageColorspace::Rgb
+    }
+}
+
+/// The PDF image of `raster`, made once per plot.
+fn picture(pictures: &mut Pictures, raster: &std::sync::Arc<cadcraft_doc::Raster>) -> Option<kr::image::Image> {
+    if let Some((_, made)) = pictures.iter().find(|(r, _)| std::sync::Arc::ptr_eq(r, raster)) {
+        return made.clone();
+    }
+    let px = raster.rgba().as_chunks::<4>().0;
+    let rgb: Vec<u8> = px.iter().flat_map(|[r, g, b, _]| [*r, *g, *b]).collect();
+    let alpha = (!raster.opaque()).then(|| std::sync::Arc::new(px.iter().map(|[.., a]| *a).collect::<Vec<u8>>()));
+    let custom = PdfRaster { raster: raster.clone(), rgb: std::sync::Arc::new(rgb), alpha };
+    let made = kr::image::Image::from_custom(custom, true).ok();
+    pictures.push((raster.clone(), made.clone()));
+    made
+}
+
+/// Paint raster image `img`: its pixel grid carried onto the page, cut to its clip outlines.
+fn image(s: &mut Surface<'_>, p: &SheetPage, img: &cadcraft_render::DImage, t: u8, pictures: &mut Pictures) {
+    let r = &img.raster;
+    let k = p.map.s * p.map.k;
+    let (Some((a, b)), Some((c, d)), Some((e, f))) = (coord(img.right * k), coord(img.down * k), coord(p.map.pt(img.origin))) else { return };
+    let det = f64::from(a) * f64::from(d) - f64::from(b) * f64::from(c);
+    if !det.is_finite() || det == 0.0 {
+        return;
+    }
+    let Some(size) = kr::geom::Size::from_wh(r.width() as f32, r.height() as f32) else { return };
+    let Some(pdf_image) = picture(pictures, r) else { return };
+    let mut pushed = 0;
+    for outline in &img.clips {
+        let mut pb = PathBuilder::new();
+        for (j, q) in outline.iter().enumerate() {
+            let Some((x, y)) = coord(p.map.pt(*q)) else { continue };
+            if j == 0 {
+                pb.move_to(x, y);
+            } else {
+                pb.line_to(x, y);
+            }
+        }
+        pb.close();
+        let Some(path) = pb.finish() else {
+            // A clip outline without area: nothing of the image shows.
+            for _ in 0..pushed {
+                s.pop();
+            }
+            return;
+        };
+        s.push_clip_path(&path, &FillRule::EvenOdd);
+        pushed += 1;
+    }
+    let alpha = 255 - u8::try_from(u16::from(t.min(100)) * 255 / 100).unwrap_or(255);
+    s.push_opacity(NormalizedF32::new(img.opacity(alpha)).unwrap_or(NormalizedF32::ONE));
+    // The image fills its size from the top-left pixel down, as its rows run.
+    s.push_transform(&Transform::from_row(a, b, c, d, e, f));
+    s.draw_image(pdf_image, size);
+    s.pop();
+    s.pop();
+    for _ in 0..pushed {
+        s.pop();
     }
 }
 

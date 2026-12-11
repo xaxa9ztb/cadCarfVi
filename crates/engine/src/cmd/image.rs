@@ -55,12 +55,17 @@ pub(crate) fn is_image_ext(ext: &str) -> bool {
     matches!(ext, "png" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff")
 }
 
-/// Every IMAGE entity of `d`: in model space, on the layouts and in the blocks.
-fn images(d: &Drawing) -> impl Iterator<Item = &Image> {
+/// The entity stores of `d`: model space, the layouts and the blocks.
+fn stores(d: &Drawing) -> impl Iterator<Item = &cadcraft_doc::EntityStore> {
     let model = std::iter::once(&d.model);
     let layouts = d.layouts.iter().map(|l| &l.entities);
     let blocks = d.blocks.values().map(|b| &b.entities);
-    model.chain(layouts).chain(blocks).flat_map(|store| store.iter()).filter_map(|e| match &e.kind {
+    model.chain(layouts).chain(blocks)
+}
+
+/// Every IMAGE entity of `d`: in model space, on the layouts and in the blocks.
+fn images(d: &Drawing) -> impl Iterator<Item = &Image> {
+    stores(d).flat_map(|store| store.iter()).filter_map(|e| match &e.kind {
         EntityKind::Image(i) => Some(i),
         _ => None,
     })
@@ -131,11 +136,15 @@ fn bytes_of(r: &Raster) -> u64 {
 pub(crate) fn after_open(s: &mut Session, i: usize) {
     let Some(st) = s.docs.get_mut(i) else { return };
     let paths = paths(&st.doc);
-    if paths.is_empty() {
+    let has_ole = stores(&st.doc).any(|store| store.iter().any(|e| is_ole(e)));
+    if paths.is_empty() && !has_ole {
         return;
     }
     let mut rasters = st.doc.rasters.clone();
-    let notes = load_missing(&paths, st.path.as_deref(), &mut rasters);
+    let mut notes = if paths.is_empty() { Vec::new() } else { load_missing(&paths, st.path.as_deref(), &mut rasters) };
+    if has_ole {
+        notes.extend(load_ole(&st.doc, &mut rasters));
+    }
     if !rasters.is_empty() {
         // Loading pixels is not a change to the drawing. A drawing counts as unchanged while
         // it is the very one that was saved, so the saved one follows.
@@ -173,6 +182,44 @@ fn load_missing(paths: &[String], host: Option<&str>, rasters: &mut cadcraft_doc
                 rasters.insert(path, Arc::new(r));
             }
             Err(e) => notes.push(format!("Image {path}: {e}")),
+        }
+    }
+    notes
+}
+
+fn is_ole(e: &cadcraft_doc::Entity) -> bool {
+    matches!(&e.kind, EntityKind::Unknown(u) if u.is_ole_frame())
+}
+
+/// Decode into `rasters` the pictures embedded in the OLE objects (OLE2FRAME) of `d`, kept under
+/// [`cadcraft_doc::ole_raster_key`]. Returns one message per object whose picture can't be shown;
+/// such an object stays a frame.
+fn load_ole(d: &Drawing, rasters: &mut cadcraft_doc::Rasters) -> Vec<String> {
+    let mut notes = Vec::new();
+    let mut kept_bytes: u64 = 0;
+    let mut loaded = 0usize;
+    for e in stores(d).flat_map(|store| store.iter()).filter(|e| is_ole(e)) {
+        let EntityKind::Unknown(u) = &e.kind else { continue };
+        let key = cadcraft_doc::ole_raster_key(e.handle);
+        if rasters.get(&key).is_some() {
+            continue;
+        }
+        if loaded >= MAX_IMAGE_FILES {
+            notes.push(format!("OLE objects: only the first {MAX_IMAGE_FILES} pictures are loaded"));
+            break;
+        }
+        let result = cadcraft_doc::ole_picture(&u.tags).map_err(|e| e.to_string()).and_then(|bytes| decode(&bytes));
+        match result {
+            Ok(r) => {
+                kept_bytes = kept_bytes.saturating_add(bytes_of(&r));
+                if kept_bytes > MAX_LOADED_BYTES {
+                    notes.push(format!("OLE object {:X}: picture not loaded (more than {} MB of images)", e.handle.0, MAX_LOADED_BYTES >> 20));
+                    break;
+                }
+                rasters.insert(&key, Arc::new(r));
+                loaded += 1;
+            }
+            Err(err) => notes.push(format!("OLE object {:X}: picture not shown, {err}; its frame is drawn instead", e.handle.0)),
         }
     }
     notes
