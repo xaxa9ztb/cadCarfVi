@@ -334,8 +334,41 @@ fn draw_unknown(b: &mut Builder, ctx: &Ctx, e: &Entity, u: &cadcraft_doc::Unknow
     if !u.graphics.is_empty() {
         proxy(b, ctx, e, u, own);
     } else if let Some(q) = cadcraft_doc::ole_frame(&u.tags) {
-        b.polyline(ctx, rgb, lw, &q);
+        draw_ole(b, ctx, e, &q, rgb, lw);
     }
+}
+
+/// An OLE object: its picture when the drawing's open loaded one, over its frame (upper-left
+/// corner first). The frame follows OLEFRAME (0 none, 1 shown and plotted, 2 shown but not
+/// plotted) once the picture is shown; without one it is always drawn, standing in for it.
+fn draw_ole(b: &mut Builder, ctx: &Ctx, e: &Entity, q: &[Vec2; 5], rgb: Ink, lw: f32) {
+    let raster = if u_is_ole(e) { ctx.d.rasters.get(&cadcraft_doc::ole_raster_key(e.handle)) } else { None };
+    let Some(r) = raster else {
+        b.polyline(ctx, rgb, lw, q);
+        return;
+    };
+    let [top_left, _, bottom_right, ..] = *q;
+    let (w, h) = (f64::from(r.width()), f64::from(r.height()));
+    let image = cadcraft_doc::Image {
+        insert: cadcraft_geom::Vec3::new(top_left.x, bottom_right.y, 0.0),
+        u: cadcraft_geom::Vec3::new((bottom_right.x - top_left.x) / w, 0.0, 0.0),
+        v: cadcraft_geom::Vec3::new(0.0, (top_left.y - bottom_right.y) / h, 0.0),
+        size: Vec2::new(w, h),
+        ..cadcraft_doc::Image::default()
+    };
+    b.image(ctx, rgb, &image, r);
+    let frame = match ctx.d.header.i64("OLEFRAME", 2) {
+        0 => false,
+        1 => true,
+        _ => !b.plotting,
+    };
+    if frame {
+        b.polyline(ctx, rgb, lw, q);
+    }
+}
+
+fn u_is_ole(e: &Entity) -> bool {
+    matches!(&e.kind, EntityKind::Unknown(u) if u.is_ole_frame())
 }
 
 fn draw_image(b: &mut Builder, ctx: &Ctx, i: &cadcraft_doc::Image, rgb: Ink, lw: f32) {
