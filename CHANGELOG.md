@@ -5,6 +5,24 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.14 (2026-12-11)
+
+### Tính năng và cải tiến
+
+- Ảnh dán vào bản vẽ dạng đối tượng OLE (ví dụ ảnh phối cảnh ở trang bìa layout) nay hiển thị đúng trên màn hình và khi in, thay vì chỉ thấy khung trống. (#87)
+- In/xuất PDF nay có ảnh raster (cả ảnh IMAGE đính kèm và ảnh OLE); trước đây PDF bỏ mất mọi ảnh. (#87)
+- Đối tượng OLE mà ảnh không đọc được (chỉ có dạng metafile, như bảng Excel/Word nhúng) vẫn hiện khung và có thông báo ở dòng lệnh. (#87)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.14: ảnh dán vào bản vẽ dạng OLE (như ảnh ở trang bìa layout) nay hiển thị và in ra được; in PDF nay có ảnh raster (#87). (#88)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.13 (b9fe74b)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.13...v0.21.14
+
 ## v0.21.13 (2026-12-09)
 
 ### Tính năng và cải tiến
