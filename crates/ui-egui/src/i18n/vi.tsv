@@ -2475,3 +2475,13 @@ menu	Modify	Hiệu chỉnh
 	To add CADVie to Claude Code, run this once in a terminal:	Để thêm CADVie vào Claude Code, chạy lệnh này một lần trong cửa sổ dòng lệnh:
 	Copy command	Sao chép lệnh
 	Command copied.	Đã sao chép lệnh.
+	Plot Window from Block	Cửa sổ in theo block
+	Plot window from a block	Cửa sổ in theo block
+	Each checked layout plots the window its own copy of the block covers.	Mỗi layout được đánh dấu sẽ in vùng cửa sổ bao quanh block đó trên chính layout ấy.
+	No block is placed on a layout.	Chưa có block nào được chèn trên layout.
+	Choose a block	Chọn block
+	{layout} (no block)	{layout} (không có block)
+	Apply to checked layouts	Áp dụng cho các layout đã chọn
+	Set each checked layout's plot area to the window around its copy of the block	Đặt vùng in của mỗi layout đã chọn là cửa sổ bao quanh block trên layout đó
+	Plot window set on {count} layout(s)	Đã đặt cửa sổ in cho {count} layout
+	Without the block, unchanged: {layouts}	Không có block, giữ nguyên: {layouts}

@@ -567,6 +567,8 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
     let mut action = None;
     // The layout whose plot window is to be picked ("Window <").
     let mut pick: Option<String> = None;
+    // "Window from block": the `pagesetup.blockwindow` call to make.
+    let mut frame_apply: Option<Value> = None;
     let choices = PageChoices::new(ctx, d);
     egui::Window::new("Page Setup Manager").open(open).default_size(vec2(560.0, 300.0)).resizable(true).show(ctx, |ui| {
         if layouts.is_empty() {
@@ -592,6 +594,10 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
             {
                 action = Some(("pagesetup", json!({ "allLayouts": true, "plotStyleTable": mono })));
             }
+            left.separator();
+            if let Some(p) = frame_block_section(left, d, &layouts) {
+                frame_apply = Some(p);
+            }
             let Some((_, name, page)) = layouts.iter().find(|l| l.1 == sel) else { return };
             right.label(RichText::new(format!("Page setup of {name}")).strong());
             let paper_mm = cadcraft_render::paper::page_unit_mm(d, page) == 1.0;
@@ -616,6 +622,13 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
         });
     });
     set_temp(ctx, "pagesetup_sel", sel);
+    if let Some(p) = frame_apply {
+        let note = match app.run("pagesetup.blockwindow", p) {
+            Ok(r) => frame_result_note(&r),
+            Err(e) => FrameNote { text: e, warn: true },
+        };
+        set_temp(ctx, FRAME_NOTE, Some(note));
+    }
     if let Some(name) = pick {
         // The dialog comes back once the window is picked (`plot_window_resume`).
         set_temp(ctx, PICKING_SETUP_WINDOW, Some(name.clone()));
@@ -629,6 +642,112 @@ fn page_setup(app: &mut CadApp, ctx: &egui::Context, open: &mut bool) -> Action 
         return None;
     }
     action
+}
+
+/// The block chosen in the Page Setup Manager's "Window from block" section.
+const FRAME_BLOCK: &str = "pagesetup_frame_block";
+/// The layouts checked in that section (`None`: those that place the chosen block).
+const FRAME_LAYOUTS: &str = "pagesetup_frame_layouts";
+/// What the last "Apply" did, shown under its button.
+const FRAME_NOTE: &str = "pagesetup_frame_note";
+
+#[derive(Clone)]
+struct FrameNote {
+    text: String,
+    warn: bool,
+}
+
+/// The note for a `pagesetup.blockwindow` result: how many layouts took the block's window and
+/// which chosen layouts don't place the block (their page setups are unchanged).
+fn frame_result_note(r: &Value) -> FrameNote {
+    let applied = r["applied"].as_array().map_or(0, Vec::len);
+    let missing: Vec<&str> = r["missing"].as_array().map(|m| m.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let mut text = crate::tf!("Plot window set on {count} layout(s)", count = applied);
+    if !missing.is_empty() {
+        text.push('\n');
+        text.push_str(&crate::tf!("Without the block, unchanged: {layouts}", layouts = missing.join(", ")));
+    }
+    FrameNote { text, warn: !missing.is_empty() }
+}
+
+/// The Page Setup Manager's "Window from block" section: pick a block placed on the layouts (a
+/// title block or drawing frame), check layouts, and each checked layout plots the window its own
+/// reference to the block covers. Returns the `pagesetup.blockwindow` parameters on Apply.
+fn frame_block_section(ui: &mut egui::Ui, d: &cadcraft_doc::Drawing, layouts: &[(u32, String, cadcraft_doc::PageSetup)]) -> Option<Value> {
+    let t = Tokens::get();
+    let ctx = ui.ctx().clone();
+    let mut apply = None;
+    egui::CollapsingHeader::new(crate::tl!("Plot window from a block")).id_salt("pagesetup_frame").show(ui, |ui| {
+        ui.label(RichText::new(crate::tl!("Each checked layout plots the window its own copy of the block covers.")).color(t.text_dim));
+        let blocks = cadcraft_engine::cmd::plot_frame::layout_blocks(d);
+        if blocks.is_empty() {
+            ui.label(RichText::new(crate::tl!("No block is placed on a layout.")).color(t.warn));
+            return;
+        }
+        let mut block = temp::<String>(&ctx, FRAME_BLOCK).filter(|b| blocks.iter().any(|(n, _)| n == b));
+        let before = block.clone();
+        ui.horizontal(|ui| {
+            let label = ui.label(crate::tl!("Block"));
+            let shown = block.clone().unwrap_or_else(|| crate::tl!("Choose a block").to_string());
+            egui::ComboBox::from_id_salt("pagesetup_frame_block")
+                .selected_text(shown)
+                .width(160.0)
+                .show_ui(ui, |ui| {
+                    for (name, _) in &blocks {
+                        if ui.selectable_label(block.as_deref() == Some(name.as_str()), name).clicked() {
+                            block = Some(name.clone());
+                        }
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+        });
+        if block != before {
+            set_temp(&ctx, FRAME_LAYOUTS, None::<Vec<String>>);
+            set_temp(&ctx, FRAME_NOTE, None::<FrameNote>);
+        }
+        let Some(block) = block else { return };
+        set_temp(&ctx, FRAME_BLOCK, block.clone());
+        let placed: &[String] = blocks.iter().find(|(n, _)| *n == block).map_or(&[], |(_, l)| l.as_slice());
+        let mut checked = temp::<Option<Vec<String>>>(&ctx, FRAME_LAYOUTS).flatten().unwrap_or_else(|| placed.to_vec());
+        checked.retain(|n| layouts.iter().any(|l| l.1 == *n));
+        egui::ScrollArea::vertical().id_salt("pagesetup_frame_list").max_height(140.0).auto_shrink([false, true]).show(ui, |ui| {
+            for (_, name, _) in layouts {
+                let mut on = checked.contains(name);
+                let has = placed.contains(name);
+                let text = if has { name.clone() } else { crate::tf!("{layout} (no block)", layout = name.clone()) };
+                let r = ui.checkbox(&mut on, RichText::new(text).color(if has { t.text } else { t.text_dim }));
+                if r.changed() {
+                    if on {
+                        checked.push(name.clone());
+                    } else {
+                        checked.retain(|n| n != name);
+                    }
+                }
+            }
+        });
+        set_temp(&ctx, FRAME_LAYOUTS, Some(checked.clone()));
+        ui.horizontal(|ui| {
+            if ui.small_button(crate::tl!("All")).clicked() {
+                set_temp(&ctx, FRAME_LAYOUTS, Some(layouts.iter().map(|l| l.1.clone()).collect::<Vec<_>>()));
+            }
+            if ui.small_button(crate::tl!("None")).clicked() {
+                set_temp(&ctx, FRAME_LAYOUTS, Some(Vec::<String>::new()));
+            }
+        });
+        let ordered: Vec<&String> = layouts.iter().map(|l| &l.1).filter(|n| checked.contains(n)).collect();
+        if ui
+            .add_enabled(!ordered.is_empty(), egui::Button::new(crate::tl!("Apply to checked layouts")))
+            .on_hover_text(crate::tl!("Set each checked layout's plot area to the window around its copy of the block"))
+            .clicked()
+        {
+            apply = Some(json!({ "block": block, "layouts": ordered }));
+        }
+        if let Some(Some(note)) = temp::<Option<FrameNote>>(&ctx, FRAME_NOTE) {
+            ui.label(RichText::new(note.text).color(if note.warn { t.warn } else { t.text_dim }));
+        }
+    });
+    apply
 }
 
 /// Plot areas a layout's page setup offers.
