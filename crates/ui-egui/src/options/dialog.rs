@@ -94,6 +94,7 @@ pub fn dialog(app: &mut CadApp, ctx: &egui::Context, name: &str, open: &mut bool
 #[cfg(not(target_arch = "wasm32"))]
 fn agents(app: &mut CadApp, ui: &mut egui::Ui) {
     use craft_ui::patterns::preferences::SettingsDraft;
+    window_switch(app, ui);
     if !app.agents.mcp_flag() {
         // CADCraft had no agent consent of its own before the launcher's switch, so without the
         // flag there is nothing to set here.
@@ -123,6 +124,43 @@ fn agents(app: &mut CadApp, ui: &mut egui::Ui) {
         log::warn!("{e}");
         app.session.echo(e);
     }
+}
+
+/// The switch that lets AI agents (MCP) use this window. This edition ships without the ArtCraft
+/// Launcher, whose switch this is elsewhere, so the app writes the launcher's files itself
+/// ([`crate::agents::Agents::set_window_access`]); like the agent settings no command reaches it.
+/// While it is on, the command that adds CADVie to Claude Code is shown to copy.
+#[cfg(not(target_arch = "wasm32"))]
+fn window_switch(app: &mut CadApp, ui: &mut egui::Ui) {
+    if !app.agents.has_window_switch() {
+        return;
+    }
+    let mut on = app.agents.allowed();
+    if ui.checkbox(&mut on, crate::tl!("Let AI agents (MCP) use this CADVie window")).changed() {
+        let ctx = ui.ctx().clone();
+        match app.agents.set_window_access(on, &ctx) {
+            Ok(()) if on => app.session.echo(crate::tl!("AI agents can now use this CADVie window.")),
+            Ok(()) => app.session.echo(crate::tl!("AI agents can no longer use this CADVie window.")),
+            Err(e) => {
+                log::warn!("{e}");
+                app.session.echo(e);
+            }
+        }
+    }
+    hint(ui, crate::tl!("AI apps such as Claude Code then draw in the open drawing through cadcraft-cli mcp. Turning it off applies at once."));
+    if app.agents.cli().is_none() {
+        hint(ui, crate::tl!("cadcraft-cli isn't next to CADVie, so AI agents can't be let in from here."));
+    } else if let Some(command) = app.agents.claude_command().filter(|_| app.agents.allowed()) {
+        hint(ui, crate::tl!("To add CADVie to Claude Code, run this once in a terminal:"));
+        ui.horizontal(|ui| {
+            ui.add(egui::Label::new(RichText::new(&command).monospace()).wrap());
+            if ui.button(crate::tl!("Copy command")).clicked() {
+                ui.ctx().copy_text(command.clone());
+                app.session.echo(crate::tl!("Command copied."));
+            }
+        });
+    }
+    ui.separator();
 }
 
 /// The browser build has no connection for agents.

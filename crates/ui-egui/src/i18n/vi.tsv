@@ -2467,3 +2467,11 @@ menu	Modify	Hiệu chỉnh
 	Polar Angle Settings	Cài đặt góc cực
 	Snap spacing	Khoảng cách snap
 	Polar spacing	Khoảng cách cực
+	Let AI agents (MCP) use this CADVie window	Cho AI agent (MCP) dùng cửa sổ CADVie này
+	AI agents can now use this CADVie window.	AI agent giờ đã dùng được cửa sổ CADVie này.
+	AI agents can no longer use this CADVie window.	AI agent không còn dùng được cửa sổ CADVie này.
+	AI apps such as Claude Code then draw in the open drawing through cadcraft-cli mcp. Turning it off applies at once.	Khi bật, ứng dụng AI như Claude Code vẽ thẳng vào bản vẽ đang mở qua cadcraft-cli mcp. Tắt đi là có hiệu lực ngay.
+	cadcraft-cli isn't next to CADVie, so AI agents can't be let in from here.	Không thấy cadcraft-cli nằm cạnh CADVie nên không bật AI agent từ đây được.
+	To add CADVie to Claude Code, run this once in a terminal:	Để thêm CADVie vào Claude Code, chạy lệnh này một lần trong cửa sổ dòng lệnh:
+	Copy command	Sao chép lệnh
+	Command copied.	Đã sao chép lệnh.
