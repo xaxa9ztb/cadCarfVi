@@ -5,6 +5,23 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.15 (2026-12-13)
+
+### Tính năng và cải tiến
+
+- Thêm công tắc "Cho AI agent (MCP) dùng cửa sổ CADVie này" trong Tùy chọn › AI Agents: bật là Claude Code và các ứng dụng AI khác vẽ được vào bản vẽ đang mở, không cần chạy script hay khởi động lại; tắt là có hiệu lực ngay. (#89)
+- Khi bật, Tùy chọn hiện sẵn lệnh `claude mcp add` có đường dẫn đúng tới cadcraft-cli kèm nút sao chép. (#89)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.15. (#90)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.14 (b3dde60)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.14...v0.21.15
+
 ## v0.21.14 (2026-12-11)
 
 ### Tính năng và cải tiến
