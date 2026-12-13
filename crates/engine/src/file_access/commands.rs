@@ -391,6 +391,7 @@ pub const NO_FILES: &[&str] = &[
     "mspace",
     "pspace",
     "plotwindow",
+    "pagesetup.blockwindow",
     "3dorbit",
     "properties",
     "properties.set",

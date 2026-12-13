@@ -97,3 +97,49 @@ fn clicking_the_inherited_paper_units_records_the_choice() {
     assert_eq!(inch.unit_mm, 25.4);
     assert!((inch.size.x - 36.0).abs() < 1e-9 && (inch.size.y - 24.0).abs() < 1e-9, "{:?}", inch.size);
 }
+
+/// File ▸ Page Setup Manager ▸ Plot window from a block: one block chosen once sets the plot
+/// window of every layout that places it, each around its own copy.
+#[test]
+fn page_setup_takes_each_layouts_plot_window_from_a_frame_block() {
+    let mut app = CadApp::new(Session::new(), Services::default());
+    app.run("line", json!({ "points": [[0, 0], [400, 0], [400, 280], [0, 280]], "closed": true })).unwrap();
+    let handles: Vec<String> = app.session.doc().unwrap().model.iter().map(|e| e.handle.hex()).collect();
+    app.run("block", json!({ "name": "KHUNG", "base": [0, 0], "handles": handles })).unwrap();
+    for (layout, at) in [("Layout1", [0.0, 0.0]), ("Layout2", [500.0, 300.0])] {
+        app.run("layout.set", json!({ "name": layout })).unwrap();
+        app.run("pspace", serde_json::Value::Null).unwrap();
+        app.run("insert", json!({ "name": "KHUNG", "at": at })).unwrap();
+    }
+    app.start("pagesetup");
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1600.0, 1000.0))
+        .with_accessibility_check(false)
+        .build_ui_state(
+            |ui, app: &mut CadApp| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(5);
+    h.get_by_label("Plot window from a block").click();
+    h.run_steps(5);
+    h.get_by_value("Choose a block").click();
+    h.run_steps(5);
+    h.get_by_label("KHUNG").click();
+    h.run_steps(5);
+    h.get_by_label("Apply to checked layouts").click();
+    h.run_steps(5);
+    let d = h.state().session.doc().unwrap();
+    let window = |l: &str| {
+        let p = &d.layout(l).unwrap().page;
+        assert_eq!(p.plot_area, "window", "{l}");
+        p.plot_window
+    };
+    let (a, b) = (window("Layout1"), window("Layout2"));
+    // Each window is around its own layout's frame.
+    assert!(a[0] < 200.0 && a[2] > 200.0 && a[2] < 500.0, "{a:?}");
+    assert!(b[0] > 400.0 && b[0] < 700.0 && b[2] > 700.0, "{b:?}");
+}

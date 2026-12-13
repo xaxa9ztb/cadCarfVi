@@ -35,6 +35,7 @@ mod modify2;
 mod mtext_opts;
 mod overkill;
 mod pline_opts;
+pub mod plot_frame;
 pub mod plotstyle_folder;
 pub mod plotters;
 mod props;
@@ -213,6 +214,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(file::compare::specs());
         v.extend(layer::specs());
         v.extend(layout::specs());
+        v.extend(plot_frame::specs());
         v.extend(exchange::specs());
         v.extend(image::specs());
         v.extend(props::specs());
