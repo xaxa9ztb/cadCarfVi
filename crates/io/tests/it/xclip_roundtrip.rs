@@ -15,8 +15,9 @@ fn drawing() -> Drawing {
     block.entities.push(Entity::new(d.new_handle(), EntityKind::Line(Line { a: Vec3::new(0.0, -10.0, 0.0), b: Vec3::new(0.0, 10.0, 0.0) })));
     d.blocks.insert(block.name.clone(), Arc::new(block));
     let clips = [
-        // A rectangle on a moved, scaled, rotated reference.
-        (Vec3::new(10.0, 20.0, 0.0), 2.0, 0.3, ClipBoundary::new(vec![Vec2::new(-2.0, -1.0), Vec2::new(2.0, 1.0)])),
+        // A rectangle on a moved, scaled, rotated reference, scaled in Z too and raised (an xref
+        // attached with a unit conversion): the filter's matrix has a Z row of its own.
+        (Vec3::new(10.0, 20.0, 5.0), 2.0, 0.3, ClipBoundary::new(vec![Vec2::new(-2.0, -1.0), Vec2::new(2.0, 1.0)])),
         // A triangle, inverted.
         (
             Vec3::new(100.0, 0.0, 0.0),
@@ -33,7 +34,7 @@ fn drawing() -> Drawing {
         ),
     ];
     for (at, scale, rotation, clip) in clips {
-        let ins = Insert { block: "Plan".into(), insert: at, scale: Vec3::new(scale, scale, 1.0), rotation, clip: Some(clip), ..Insert::default() };
+        let ins = Insert { block: "Plan".into(), insert: at, scale: Vec3::new(scale, scale, scale), rotation, clip: Some(clip), ..Insert::default() };
         d.add(&Space::Model, Common::default(), EntityKind::Insert(ins)).unwrap();
     }
     // An unclipped reference stays unclipped.
