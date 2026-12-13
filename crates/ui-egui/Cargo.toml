@@ -41,6 +41,9 @@ craft-update = { workspace = true }
 # Agents in the open window: the agent link host and the Agents page of Options.
 craft-automation = { workspace = true, features = ["ui", "agents"] }
 craft-control = { workspace = true, features = ["agents"] }
+# The switch in Options › AI Agents writes the `AI-MCP` flag and the launcher's app list.
+craft-flags = { workspace = true }
+craft-ai-agents = { workspace = true }
 
 [dev-dependencies]
 # `Updater::ready_for_tests`.

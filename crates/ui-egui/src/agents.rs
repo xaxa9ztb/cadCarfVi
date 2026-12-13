@@ -51,6 +51,32 @@ pub struct Agents {
     page_tainted: bool,
     /// The frame the tab was last shown in.
     page_frame: Option<u64>,
+    /// The files the switch in Options › AI Agents writes, as the ArtCraft Launcher would: the
+    /// suite's flags file and the launcher's app-list folder. `None`: this window has no switch (a
+    /// Nightly build, the tests).
+    flags_file: Option<PathBuf>,
+    apps_dir: Option<PathBuf>,
+    /// `cadcraft-cli` beside the app, the command the app list names.
+    cli: Option<PathBuf>,
+}
+
+/// The id the launcher's app list names CADCraft by (its catalog id).
+const LAUNCHER_APP_ID: &str = "cadcraft";
+/// The name the app list shows for it.
+const LAUNCHER_APP_NAME: &str = "CADVie";
+
+/// `cadcraft-cli` beside the running app, if it is there.
+fn cli_beside_app() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let cli = exe.parent()?.join(format!("cadcraft-cli{}", std::env::consts::EXE_SUFFIX));
+    cli.is_file().then_some(cli)
+}
+
+/// Whether the `AI-MCP` flag is on with the flags file at `path` (and `CRAFT_FLAGS`, which wins).
+fn flag_on_in(path: &Path) -> bool {
+    let text = std::fs::read_to_string(path).ok();
+    let env = std::env::var(craft_flags::ENV).ok();
+    craft_flags::Flags::from_parts(text.as_deref(), env.as_deref()).enabled(&craft_flags::AI_MCP)
 }
 
 /// How often a window that waits for another one looks whether that one has closed.
@@ -81,6 +107,9 @@ impl Default for Agents {
             app: format!("CADCraft {}", cadcraft_engine::build_version()),
             page_tainted: false,
             page_frame: None,
+            flags_file: None,
+            apps_dir: None,
+            cli: None,
         }
     }
 }
@@ -98,12 +127,27 @@ impl Agents {
             default_folder: craft_control::agents::default_folder("CADCraft"),
             ..Agents::default()
         }
+        .with_switch_files(craft_flags::default_path(), craft_ai_agents::agents_dir(), cli_beside_app())
     }
 
     /// `cadcraft --control <port>` serves the control channel for the whole run: no agent link.
     pub fn managed_by_launch(port: u16, switch: AgentSwitch, settings_dir: Option<PathBuf>) -> Self {
         let settings = settings_dir.as_deref().map(agent_settings::load).unwrap_or_default();
-        Agents { switch: Some(switch), launch_flags: Some(port), settings_dir, settings, ..Agents::default() }
+        Agents { switch: Some(switch), launch_flags: Some(port), settings_dir, settings, ..Agents::default() }.with_switch_files(
+            craft_flags::default_path(),
+            craft_ai_agents::agents_dir(),
+            cli_beside_app(),
+        )
+    }
+
+    /// The flags file, the launcher's app-list folder and the CLI the switch in Options › AI Agents
+    /// uses (tests name their own).
+    #[doc(hidden)]
+    pub fn with_switch_files(mut self, flags_file: Option<PathBuf>, apps_dir: Option<PathBuf>, cli: Option<PathBuf>) -> Self {
+        self.flags_file = flags_file;
+        self.apps_dir = apps_dir;
+        self.cli = cli;
+        self
     }
 
     /// [`LOOK_EVERY`] replaced by `every` (tests).
@@ -138,6 +182,94 @@ impl Agents {
         self.switch.as_ref().is_some_and(AgentSwitch::mcp_flag)
     }
 
+    /// Whether Options › AI Agents can show the switch that lets agents use this window: this
+    /// edition ships without the ArtCraft Launcher, so the app writes the launcher's files itself.
+    pub fn has_window_switch(&self) -> bool {
+        self.switch.is_some() && self.flags_file.is_some() && self.apps_dir.is_some()
+    }
+
+    /// `cadcraft-cli` beside the app, the MCP server agents start.
+    pub fn cli(&self) -> Option<&Path> {
+        self.cli.as_deref()
+    }
+
+    /// The command that adds CADVie to Claude Code, for the person to copy.
+    pub fn claude_command(&self) -> Option<String> {
+        self.cli.as_deref().map(|cli| format!("claude mcp add cadvie -s user -- \"{}\" mcp", cli.display()))
+    }
+
+    /// The switch in Options › AI Agents: on, it turns the suite's `AI-MCP` flag on and puts
+    /// CADCraft in the launcher's app list (with `cadcraft-cli` beside the app); off, it takes
+    /// CADCraft out of the list and leaves other apps and the flag as they were. The window follows
+    /// at once, without a restart. Like the agent settings no command reaches this, and while agent
+    /// folders are in force it refuses, so an agent can't let itself in.
+    pub fn set_window_access(&mut self, on: bool, ctx: &egui::Context) -> Result<(), String> {
+        self.may_change()?;
+        let (Some(flags_file), Some(dir)) = (self.flags_file.clone(), self.apps_dir.clone()) else {
+            return Err("This CADVie build can't let AI agents use its window".to_string());
+        };
+        let listed = craft_ai_agents::load(&dir);
+        if on {
+            let Some(cli) = self.cli.clone() else {
+                return Err("cadcraft-cli isn't next to CADVie, so AI agents can't be let in from here; reinstall CADVie".to_string());
+            };
+            craft_flags::set(&flags_file, craft_flags::AI_MCP.id, true).map_err(|e| format!("couldn't turn the AI-MCP flag on: {e}"))?;
+            // A list that can't be read counts as off anyway: start a new one.
+            let mut apps = match listed {
+                Ok(Some((apps, _))) => apps,
+                _ => Vec::new(),
+            };
+            apps.retain(|a| a.id != LAUNCHER_APP_ID);
+            apps.push(craft_ai_agents::AppEntry {
+                id: LAUNCHER_APP_ID.to_string(),
+                name: LAUNCHER_APP_NAME.to_string(),
+                command: cli,
+                args: vec!["mcp".to_string()],
+            });
+            craft_ai_agents::write(&dir, &apps)?;
+        } else {
+            match listed {
+                Ok(Some((mut apps, _))) => {
+                    apps.retain(|a| a.id != LAUNCHER_APP_ID);
+                    if apps.is_empty() { craft_ai_agents::remove(&dir)? } else { craft_ai_agents::write(&dir, &apps)? }
+                }
+                Ok(None) => {}
+                Err(_) => craft_ai_agents::remove(&dir)?,
+            }
+        }
+        // Follow the files from now on, as the launcher's switch is followed.
+        let flag = flag_on_in(&flags_file);
+        let wake = ctx.clone();
+        self.switch = Some(if flag {
+            let tick = || {
+                std::thread::sleep(craft_control::agents::POLL);
+                true
+            };
+            AgentSwitch::watch_with(true, move || craft_ai_agents::allowed_in(&dir, LAUNCHER_APP_ID), tick, move || wake.request_repaint())
+        } else {
+            AgentSwitch::fixed(false, false)
+        });
+        ctx.request_repaint();
+        if on && !self.allowed() {
+            return Err("The AI-MCP flag is turned off for this run (CRAFT_FLAGS), so AI agents still can't use this window".to_string());
+        }
+        Ok(())
+    }
+
+    /// Refuses while the AI Agents tab is tainted or agent folders are in force.
+    fn may_change(&self) -> Result<(), String> {
+        if self.page_tainted {
+            return Err(
+                "An AI agent used the AI Agents settings while they were open, so changes made there aren't saved; close Options, open it again and make the change yourself".to_string(),
+            );
+        }
+        if cadcraft_engine::file_access::current().is_some() {
+            return Err("The AI Agents settings can't be saved while an AI agent's work is running in CADVie; save them again once it has finished"
+                .to_string());
+        }
+        Ok(())
+    }
+
     /// Whether the launcher's switch lets agents use CADCraft now.
     pub fn allowed(&self) -> bool {
         // CADCraft had no consent of its own before the switch.
@@ -155,17 +287,7 @@ impl Agents {
     /// queued, `CadApp::agent_input_roots`) it refuses, so an agent can't widen its own folders by
     /// clicking and typing in the tab either.
     pub fn set_settings(&mut self, settings: AgentSettings) -> Result<(), String> {
-        if self.page_tainted {
-            return Err(
-                "An AI agent used the AI Agents settings while they were open, so changes made there aren't saved; close Options, open it again and make the change yourself".to_string(),
-            );
-        }
-        if cadcraft_engine::file_access::current().is_some() {
-            return Err(
-                "The AI Agents settings can't be saved while an AI agent's work is running in CADVie; save them again once it has finished"
-                    .to_string(),
-            );
-        }
+        self.may_change()?;
         let saved = match &self.settings_dir {
             Some(dir) => agent_settings::save(dir, &settings).map_err(|e| format!("couldn't save the agent settings: {e}")),
             None => Err("couldn't save the agent settings: CADVie has no settings folder".to_string()),
@@ -452,6 +574,51 @@ mod tests {
         agents.sync(&egui::Context::default());
         assert_eq!(agents.status().port, None);
         assert!(read_connection(&dir).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The switch in Options › AI Agents writes what the ArtCraft Launcher would: on, the `AI-MCP`
+    /// flag and CADCraft in the app list, and the window serves agents without a restart; off,
+    /// CADCraft leaves the list (other apps stay) and the window stops. An agent can't flip it.
+    #[test]
+    fn the_window_switch_writes_the_launcher_files() {
+        let dir = temp("window-switch");
+        let (flags, apps, cli) = (dir.join("flags.toml"), dir.join("mcp"), dir.join("cadcraft-cli"));
+        let other =
+            craft_ai_agents::AppEntry { id: "pdfcraft".into(), name: "PdfCraft".into(), command: dir.join("pdfcraft-cli"), args: vec!["mcp".into()] };
+        craft_ai_agents::write(&apps, std::slice::from_ref(&other)).unwrap();
+        let ctx = egui::Context::default();
+        let mut agents = Agents::new(AgentLink::new(Some(dir.clone()), "CADCraft test"), AgentSwitch::fixed(false, false), Some(dir.clone()))
+            .with_default_folder(Some(dir.join("agents")))
+            .with_switch_files(Some(flags.clone()), Some(apps.clone()), Some(cli.clone()));
+        assert!(agents.has_window_switch());
+        assert!(!agents.allowed());
+
+        let roots = AutomationRoots::none();
+        assert!(
+            cadcraft_engine::file_access::confine(Some(&roots), || agents.set_window_access(true, &ctx)).is_err(),
+            "an agent can't let itself in"
+        );
+        assert!(!flag_on_in(&flags));
+
+        agents.set_window_access(true, &ctx).unwrap();
+        assert!(flag_on_in(&flags));
+        assert!(craft_ai_agents::allowed_in(&apps, LAUNCHER_APP_ID));
+        assert!(craft_ai_agents::allowed_in(&apps, "pdfcraft"), "other apps stay listed");
+        let (listed, _) = craft_ai_agents::load(&apps).unwrap().unwrap();
+        assert!(listed.iter().any(|a| a.id == LAUNCHER_APP_ID && a.command == cli));
+        assert!(agents.allowed());
+        agents.sync(&ctx);
+        assert!(agents.status().port.is_some(), "the window serves agents without a restart");
+        assert!(agents.claude_command().is_some_and(|c| c.contains(&cli.display().to_string())));
+
+        agents.set_window_access(false, &ctx).unwrap();
+        assert!(!craft_ai_agents::allowed_in(&apps, LAUNCHER_APP_ID));
+        assert!(craft_ai_agents::allowed_in(&apps, "pdfcraft"), "other apps stay listed");
+        assert!(!agents.allowed());
+        agents.sync(&ctx);
+        assert_eq!(agents.status().port, None, "and stops serving at once");
+        drop(agents);
         let _ = std::fs::remove_dir_all(dir);
     }
 

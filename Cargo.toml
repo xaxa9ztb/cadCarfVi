@@ -38,6 +38,10 @@ craft-jsonrpc = { git = "https://github.com/storytold/craft-libs", rev = "8678a1
 craft-control = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 # The agent link host (the window's control server for agents) and the Agents page of Options.
 craft-automation = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+# The suite's feature flags (`AI-MCP`) and the ArtCraft Launcher's app list, written by the switch in
+# Options › AI Agents, since this edition ships without the launcher.
+craft-flags = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
+craft-ai-agents = { git = "https://github.com/storytold/craft-ai-integrations", rev = "d94a3593adcff504eaaad9e5aee4c84fd2f07a72" }
 # SVG/SVGZ import and export geometry (craft-libs#778).
 craft-svg = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 # Which paths stored in a drawing (xrefs, data links) may be opened.
