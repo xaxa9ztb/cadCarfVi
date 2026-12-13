@@ -90,15 +90,38 @@ fn chain<'a>(f: &'a Foreign, idx: &Index, h: Handle) -> Option<(Handle, Handle, 
     Some((xd, fd, object(f, idx, sf).filter(|o| o.kind.eq_ignore_ascii_case("SPATIAL_FILTER"))?))
 }
 
-/// A 3×4 matrix (12 values row by row) as a 2D transform, when it is one (no Z mixing).
+/// A 3×4 matrix (12 values row by row) as a 2D transform, when X and Y don't depend on Z.
+///
+/// The third row (Z) only scales and moves Z: a reference with a Z scale other than 1 (an xref
+/// attached with a unit conversion, scale 1000 or 0.001 on all three axes) or an elevation has
+/// a non-unit or translated third row, and its plan view is still the 2D transform.
 fn matrix_2d(m: &[f64]) -> Option<Mat3> {
-    let [a, c, z1, e, b, d, z2, f, z3, z4, one, z5] = <[f64; 12]>::try_from(m).ok()?;
-    let flat = [z1, z2, z3, z4, z5].iter().all(|v| v.abs() <= 1e-9) && (one - 1.0).abs() <= 1e-9;
-    (flat && [a, b, c, d, e, f].iter().all(|v| v.is_finite())).then_some(Mat3 { a, b, c, d, e, f })
+    let [a, c, z1, e, b, d, z2, f, z3, z4, zs, zt] = <[f64; 12]>::try_from(m).ok()?;
+    // Tolerance relative to the matrix's own size: a reference scaled by 1000 has entries of
+    // 1e-3 and rounding noise to match.
+    let size = [a, b, c, d].iter().fold(0.0_f64, |s, v| s.max(v.abs()));
+    let flat = [z1, z2].iter().all(|v| v.abs() <= 1e-9 * size.max(1.0));
+    let z_ok = zs.is_finite() && zs.abs() > 1e-12 && zt.is_finite() && z3.is_finite() && z4.is_finite();
+    (flat && z_ok && [a, b, c, d, e, f].iter().all(|v| v.is_finite())).then_some(Mat3 { a, b, c, d, e, f })
+}
+
+/// The Z row of a 3×4 matrix: Z scale and Z translation.
+#[derive(Clone, Copy)]
+struct ZRow {
+    scale: f64,
+    shift: f64,
+}
+
+impl ZRow {
+    const IDENTITY: ZRow = ZRow { scale: 1.0, shift: 0.0 };
 }
 
 fn matrix_values(m: &Mat3) -> [f64; 12] {
-    [m.a, m.c, 0.0, m.e, m.b, m.d, 0.0, m.f, 0.0, 0.0, 1.0, 0.0]
+    matrix_values_z(m, ZRow::IDENTITY)
+}
+
+fn matrix_values_z(m: &Mat3, z: ZRow) -> [f64; 12] {
+    [m.a, m.c, 0.0, m.e, m.b, m.d, 0.0, m.f, 0.0, 0.0, z.scale, z.shift]
 }
 
 /// The `count` vertices (10/20) a SPATIAL_FILTER holds, as written.
@@ -370,7 +393,7 @@ fn filter_geometry(clip: &ClipBoundary, to_world: &Mat3) -> (Mat3, Vec<Vec2>) {
 
 /// The SPATIAL_FILTER of `clip`; `xdict` is its extension dictionary (an inverted clip's).
 /// No group 290: the reference app discards a file whose filter has one.
-fn spatial_filter(h: Handle, owner: Handle, clip: &ClipBoundary, to_world: &Mat3, inverse: &Mat3, xdict: Option<Handle>) -> ForeignObject {
+fn spatial_filter(h: Handle, owner: Handle, clip: &ClipBoundary, to_world: &Mat3, inverse: &Mat3, z: ZRow, xdict: Option<Handle>) -> ForeignObject {
     let mut tags = vec![raw(5, h.hex()), raw(102, "{ACAD_REACTORS"), raw(330, owner.hex()), raw(102, "}")];
     if let Some(x) = xdict {
         tags.extend([raw(102, "{ACAD_XDICTIONARY"), raw(360, x.hex()), raw(102, "}")]);
@@ -383,7 +406,7 @@ fn spatial_filter(h: Handle, owner: Handle, clip: &ClipBoundary, to_world: &Mat3
     }
     tags.extend([raw(210, 0.0), raw(220, 0.0), raw(230, 1.0), raw(11, 0.0), raw(21, 0.0), raw(31, 0.0)]);
     tags.extend([raw(71, i32::from(clip.enabled)), raw(72, 0), raw(73, 0)]);
-    for v in matrix_values(inverse).into_iter().chain(matrix_values(&boundary_xf)) {
+    for v in matrix_values_z(inverse, z).into_iter().chain(matrix_values(&boundary_xf)) {
         tags.push(raw(40, v));
     }
     ForeignObject { handle: h, kind: "SPATIAL_FILTER".into(), tags }
@@ -406,14 +429,20 @@ fn roundtrip_record(h: Handle, owner: Handle, points: &[Vec2]) -> ForeignObject 
 /// A copy of `d` whose foreign data holds the SPATIAL_FILTER of every clipped reference (any
 /// filter kept from the file for it is replaced). `None` when no reference is clipped.
 pub(crate) fn prepare(d: &Drawing) -> Option<Drawing> {
-    let mut clips: Vec<(Handle, ClipBoundary, Mat3)> = Vec::new();
+    let mut clips: Vec<(Handle, ClipBoundary, Mat3, ZRow)> = Vec::new();
     let mut take = |e: &cadcraft_doc::Entity| {
         if let EntityKind::Insert(i) = &e.kind
             && let Some(c) = &i.clip
             && c.polygon().len() >= 3
-            && let Some(base) = d.block(&i.block).map(|b| b.base.xy())
+            && let Some(base) = d.block(&i.block).map(|b| b.base)
         {
-            clips.push((e.handle, c.clone(), i.transform(base)));
+            // The inverse of the reference's Z: z_block = (z_world - insert.z) / scale.z + base.z.
+            let z = if i.scale.z.is_finite() && i.scale.z.abs() > 1e-12 && i.insert.z.is_finite() && base.z.is_finite() {
+                ZRow { scale: 1.0 / i.scale.z, shift: base.z - i.insert.z / i.scale.z }
+            } else {
+                ZRow::IDENTITY
+            };
+            clips.push((e.handle, c.clone(), i.transform(base.xy()), z));
         }
     };
     d.model.iter().for_each(|e| take(e));
@@ -432,7 +461,7 @@ pub(crate) fn prepare(d: &Drawing) -> Option<Drawing> {
     }
     let mut idx = index(f);
     let mut gone = HashSet::new();
-    for (insert, clip, to_world) in clips {
+    for (insert, clip, to_world, z) in clips {
         let Some(inverse) = to_world.inverse() else { continue };
         if next.saturating_add(6) >= MAX_HANDLE {
             break;
@@ -462,7 +491,7 @@ pub(crate) fn prepare(d: &Drawing) -> Option<Drawing> {
             f.objects.push(o);
         };
         add(filters);
-        add(spatial_filter(sf, fd, &clip, &to_world, &inverse, marks.map(|(x, _)| x)));
+        add(spatial_filter(sf, fd, &clip, &to_world, &inverse, z, marks.map(|(x, _)| x)));
         if let Some((x, r)) = marks {
             let mut own = dictionary(x, sf);
             own.tags.extend([raw(3, ROUNDTRIP_KEY), raw(360, r.hex())]);
@@ -490,6 +519,28 @@ mod tests {
         let t = matrix_values(&Mat3::translate(Vec2::new(-5.0, 7.0)));
         assert_eq!((t[3], t[7]), (-5.0, 7.0));
         assert!(matrix_2d(&[1.0; 11]).is_none());
+    }
+
+    #[test]
+    fn a_reference_scaled_or_raised_in_z_keeps_its_clip() {
+        // An xref attached with a unit conversion is scaled on all three axes, and one can sit
+        // at an elevation: the reference app writes the inverse with that Z row.
+        let to_world = Mat3::translate(Vec2::new(500.0, 200.0)).then_before(Mat3::rotate(0.3)).then_before(Mat3::scale(1000.0, 1000.0));
+        let inverse = to_world.inverse().unwrap();
+        let mut f = make_test_filter(&inverse, &Mat3::IDENTITY);
+        let flat = parse_filter(&f, None).unwrap();
+        for (i, t) in f.tags.iter_mut().filter(|t| t.code == 40).enumerate() {
+            match i {
+                10 => t.value = "0.001".into(),
+                11 => t.value = "-0.25".into(),
+                _ => {}
+            }
+        }
+        let scaled = parse_filter(&f, None).expect("Z scale and elevation don't drop the clip");
+        assert_eq!(scaled, flat);
+        // X or Y depending on Z still isn't a plan transform.
+        let skew = [1.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        assert!(matrix_2d(&skew).is_none());
     }
 
     #[test]
@@ -526,7 +577,7 @@ mod tests {
         assert!(!parse_filter(&o("junk"), None).unwrap().inverted);
         // The reference app discards a DXF whose filter has 290.
         let clip = ClipBoundary { inverted: true, ..ClipBoundary::new(vec![Vec2::ZERO, Vec2::new(1.0, 1.0)]) };
-        let written = spatial_filter(Handle(2), Handle(1), &clip, &Mat3::IDENTITY, &Mat3::IDENTITY, Some(Handle(3)));
+        let written = spatial_filter(Handle(2), Handle(1), &clip, &Mat3::IDENTITY, &Mat3::IDENTITY, ZRow::IDENTITY, Some(Handle(3)));
         assert!(!written.tags.iter().any(|t| t.code == 290));
         assert_eq!(own_xdict(&written.tags), Some(Handle(3)));
     }
@@ -766,7 +817,7 @@ mod tests {
         for (sx, sy, rot) in [(-2.0, 3.0, 0.0), (2.0, -3.0, 0.0), (-2.0, -3.0, 0.0), (-2.0, 3.0, 0.3)] {
             let to_world = Mat3::translate(Vec2::new(10.0, 20.0)).then_before(Mat3::rotate(rot)).then_before(Mat3::scale(sx, sy));
             let inverse = to_world.inverse().unwrap();
-            let sf = spatial_filter(Handle(0x10), Handle(0x1), &clip, &to_world, &inverse, None);
+            let sf = spatial_filter(Handle(0x10), Handle(0x1), &clip, &to_world, &inverse, ZRow::IDENTITY, None);
             let verts = vertices(&sf.tags, 2).unwrap();
             assert_eq!(verts.len(), 2);
             assert!(verts[0].x < verts[1].x && verts[0].y < verts[1].y, "expected lower-left < upper-right for ({sx},{sy},{rot}): {verts:?}");
