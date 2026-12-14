@@ -5,6 +5,23 @@ Mỗi bản phát hành của bản Việt hóa, mới nhất ở trên. Mục n
 trước; đừng sửa tay một mục vì lần chạy lại sẽ ghi đè nó. Muốn câu chữ khác thì sửa phần
 "Ghi chú phát hành" trong mô tả pull request rồi chạy lại workflow cho tag đó.
 
+## v0.21.16 (2026-12-14)
+
+### Tính năng và cải tiến
+
+- Xref đã XCLIP trong AutoCAD giờ vẫn bị cắt đúng biên khi mở trong CADVie, kể cả xref gắn có đổi đơn vị (tỉ lệ 1000 hoặc 0.001) hoặc đặt ở cao độ Z khác 0. Trước đây các xref này bị bung ra hiển thị toàn bộ. (#91)
+- Trình quản lý thiết lập trang (Page Setup Manager) có mục mới "Cửa sổ in theo block": chọn một block (ví dụ block khung tên) một lần, đánh dấu các layout cần áp dụng, bấm "Áp dụng cho các layout đã chọn". Mỗi layout tự lấy vùng in Window bao quanh block khung trên chính layout đó, kể cả khi khung đặt ở vị trí hoặc tỉ lệ khác nhau. Layout nào không có block đó được báo rõ và giữ nguyên thiết lập. (#92)
+
+### Bản Windows và phát hành
+
+- Phát hành bản 0.21.16. (#93)
+
+### Thay đổi khác
+
+- CHANGELOG: v0.21.15 (98ecde9)
+
+Toàn bộ thay đổi: https://github.com/xaxa9ztb/cadCarfVi/compare/v0.21.15...v0.21.16
+
 ## v0.21.15 (2026-12-13)
 
 ### Tính năng và cải tiến
