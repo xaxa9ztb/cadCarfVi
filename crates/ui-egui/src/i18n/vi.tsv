@@ -1776,6 +1776,13 @@ menu	Modify	Hiệu chỉnh
 	One multi-page PDF file (one page per sheet)	Một tệp PDF nhiều trang (mỗi tờ vẽ một trang)
 	A separate PDF file for each sheet (NAME-sheet.pdf)	Mỗi tờ vẽ một tệp PDF riêng (TÊN-tờ.pdf)
 	{n} sheet(s) selected	Đã chọn {n} tờ vẽ
+	{n} sheet(s) from {d} drawing(s) selected	Đã chọn {n} tờ vẽ từ {d} bản vẽ
+	Add Drawings...	Thêm bản vẽ...
+	Open more drawings to publish with these	Mở thêm bản vẽ để xuất bản cùng các bản vẽ này
+	No sheets to publish	Không có tờ vẽ nào để xuất bản
+	With several drawings, each file is named after its drawing: DRAWING-sheet.pdf in the chosen folder.	Khi chọn nhiều bản vẽ, mỗi tệp mang tên bản vẽ của nó: BẢNVẼ-tờ.pdf trong thư mục đã chọn.
+	There is no file dialog here; open the drawings first, then tick them here.	Không có hộp thoại chọn tệp ở đây; hãy mở các bản vẽ trước rồi tích chọn chúng ở đây.
+	{title} was closed.	{title} đã bị đóng.
 	Publish...	Xuất bản...
 	Block Manager	Trình quản lý block
 	The Block Editor is open: close it (BCLOSE) to change block definitions here.	Trình sửa block đang mở: đóng nó (BCLOSE) để thay đổi định nghĩa block tại đây.

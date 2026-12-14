@@ -191,6 +191,8 @@ pub fn install_io() {
         write: |d, name| cadcraft_io::write_framed_noted(d, name, None).map_err(|e| e.to_string()),
         plot: |d, space, opts| cadcraft_io::plotter::plot_noted(d, space, opts).map_err(|e| e.to_string()),
     });
+    // PUBLISH puts sheets from several open drawings into one PDF through it.
+    cadcraft_engine::cmd::file::set_plot_many(|parts| cadcraft_io::plotter::plot_many_noted(parts).map_err(|e| e.to_string()));
     cadcraft_engine::cmd::file::set_image_decoder(|b| cadcraft_io::raster::decode(b).map_err(|e| e.to_string()));
     cadcraft_engine::cmd::file::set_write_as(|d, name, o| {
         cadcraft_io::write_with(d, name, &cadcraft_io::SaveOptions { version: o.version, binary: o.binary }).map_err(|e| e.to_string())

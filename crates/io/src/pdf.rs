@@ -227,6 +227,33 @@ pub fn plot(d: &Drawing, space: &Space, opts: &Value) -> Result<Vec<u8>> {
 /// [`plot`], also returning the dashed runs its pages drew continuous because of a dash limit
 /// ([`cadcraft_render::DisplayList::undashed`]).
 pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, usize)> {
+    let items = plot_items(d, space, opts)?;
+    pdf_items_noted(d, &items, &PdfOptions::from_json(opts))
+}
+
+/// Several drawings plotted into one PDF, in order: each part is a drawing with the space and
+/// JSON options of its [`plot_noted`] (`layouts` names its sheets). The first part's options
+/// supply the file-wide ones (compression, title, links); each drawing's pages keep their own
+/// page setups. At most [`MAX_PAGES`] pages in all.
+pub fn plot_many_noted(parts: &[(&Drawing, &Space, &Value)]) -> Result<(Vec<u8>, usize)> {
+    let Some((_, _, first)) = parts.first() else { return Err(IoError::Format("there are no sheets to plot".into())) };
+    let mut all = Vec::with_capacity(parts.len());
+    let mut pages = 0usize;
+    for (d, space, opts) in parts {
+        let items = plot_items(d, space, opts)?;
+        pages = pages.saturating_add(items.len());
+        if pages > MAX_PAGES {
+            return Err(IoError::Format(format!("at most {MAX_PAGES} sheets fit in one PDF")));
+        }
+        all.push((*d, items));
+    }
+    let parts: Vec<(&Drawing, &[(Space, PdfOptions)])> = all.iter().map(|(d, items)| (*d, items.as_slice())).collect();
+    pdf_parts_noted(&parts, &PdfOptions::from_json(first))
+}
+
+/// The pages [`plot_noted`] plots for `space` with `opts`: the `pages` windows, the `layouts`
+/// sheets, or `space` alone.
+fn plot_items(d: &Drawing, space: &Space, opts: &Value) -> Result<Vec<(Space, PdfOptions)>> {
     validate_plot_offset_json(opts)?;
     // `layouts: [name | "Model"] | "all"` plots those sheets into one file, one page each,
     // instead of `space`; "all" = Model if it has objects, then the layouts in tab order.
@@ -238,7 +265,7 @@ pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, 
         if list.len() > MAX_PAGES {
             return Err(IoError::Format(format!("at most {MAX_PAGES} sheets fit in one PDF")));
         }
-        let items = list
+        return list
             .iter()
             .map(|pg| {
                 let w = window(pg.get("window")).ok_or_else(|| IoError::Format("each page needs a `window` with two corners".into()))?;
@@ -252,8 +279,7 @@ pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, 
                 po.compress = o.compress;
                 Ok((Space::Model, po))
             })
-            .collect::<Result<Vec<_>>>()?;
-        return pdf_items_noted(d, &items, &o);
+            .collect();
     }
     match opts.get("layouts") {
         Some(Value::String(a)) if a.eq_ignore_ascii_case("all") => {
@@ -261,7 +287,7 @@ pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, 
             layouts.sort_by_key(|l| l.tab_order);
             let model = (!d.model.is_empty()).then_some(Space::Model);
             let spaces: Vec<Space> = model.into_iter().chain(layouts.iter().map(|l| Space::Paper(l.name.clone()))).collect();
-            pdf_items_noted(d, &sheet_items(&spaces, &o), &o)
+            Ok(sheet_items(&spaces, &o))
         }
         Some(v) => {
             let names = v.as_array().ok_or_else(|| IoError::Format("`layouts` must be a list of layout names".into()))?;
@@ -276,9 +302,9 @@ pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, 
                     None => Err(IoError::Format("`layouts` must be a list of layout names".into())),
                 })
                 .collect::<Result<Vec<_>>>()?;
-            pdf_items_noted(d, &sheet_items(&spaces, &o), &o)
+            Ok(sheet_items(&spaces, &o))
         }
-        None => pdf_noted(d, space, &o),
+        None => Ok(sheet_items(std::slice::from_ref(space), &o)),
     }
 }
 
@@ -389,19 +415,25 @@ pub fn pdf_items(d: &Drawing, items: &[(Space, PdfOptions)], o: &PdfOptions) -> 
 /// [`pdf_items`], also returning the dashed runs its pages drew continuous because of a dash
 /// limit ([`cadcraft_render::DisplayList::undashed`]).
 pub fn pdf_items_noted(d: &Drawing, items: &[(Space, PdfOptions)], o: &PdfOptions) -> Result<(Vec<u8>, usize)> {
-    if items.iter().any(|(_, io)| io.offset.is_some_and(|offset| !valid_plot_offset(offset))) {
+    pdf_parts_noted(&[(d, items)], o)
+}
+
+/// [`pdf_items_noted`] for pages from several drawings, in order.
+fn pdf_parts_noted(parts: &[(&Drawing, &[(Space, PdfOptions)])], o: &PdfOptions) -> Result<(Vec<u8>, usize)> {
+    let count: usize = parts.iter().map(|(_, items)| items.len()).sum();
+    if parts.iter().flat_map(|(_, items)| items.iter()).any(|(_, io)| io.offset.is_some_and(|offset| !valid_plot_offset(offset))) {
         return Err(IoError::Format("plot offset must contain two finite values within ±100000 mm".into()));
     }
-    if items.is_empty() {
+    if count == 0 {
         return Err(IoError::Format("there are no sheets to plot".into()));
     }
-    if items.len() > MAX_PAGES {
+    if count > MAX_PAGES {
         return Err(IoError::Format(format!("at most {MAX_PAGES} sheets fit in one PDF")));
     }
-    match write_pdf(d, items, o, o.text_as_geometry) {
+    match write_pdf(parts, o, o.text_as_geometry) {
         // A font the PDF writer can't embed after all, or one that makes it fail internally:
         // plot the text as outlines instead. Outlines embed no font, so this runs at most once.
-        Err(Failure::Write(e)) if !o.text_as_geometry && font_failure(&e) => write_pdf(d, items, o, true).map_err(Failure::into_io),
+        Err(Failure::Write(e)) if !o.text_as_geometry && font_failure(&e) => write_pdf(parts, o, true).map_err(Failure::into_io),
         r => r.map_err(Failure::into_io),
     }
 }
@@ -446,23 +478,10 @@ impl Failure {
 /// Write the file, one sheet at a time: each sheet's display list is built, written as its page
 /// and dropped before the next. Also the dashed runs the pages drew continuous because of a dash
 /// limit ([`cadcraft_render::DisplayList::undashed`]).
-fn write_pdf(d: &Drawing, items: &[(Space, PdfOptions)], o: &PdfOptions, text_as_geometry: bool) -> std::result::Result<(Vec<u8>, usize), Failure> {
+fn write_pdf(parts: &[(&Drawing, &[(Space, PdfOptions)])], o: &PdfOptions, text_as_geometry: bool) -> std::result::Result<(Vec<u8>, usize), Failure> {
     write::guard(|| {
-        // Layers that are off plot on PDF layers that start hidden: draw them from a copy with
-        // them on.
-        let with_off;
-        let drawn = if o.layers && o.include_off_layers && d.layers.iter().any(|l| !l.on && !l.frozen) {
-            let mut c = d.clone();
-            for l in c.layers.iter_mut().filter(|l| !l.frozen) {
-                l.on = true;
-            }
-            with_off = c;
-            &with_off
-        } else {
-            d
-        };
-        let links = all_links(d, o);
-        let title = if o.title.is_empty() { items.first().map(|(s, _)| sheet_name(s)).unwrap_or_default() } else { o.title.clone() };
+        let first = parts.iter().find_map(|(_, items)| items.first());
+        let title = if o.title.is_empty() { first.map(|(s, _)| sheet_name(s)).unwrap_or_default() } else { o.title.clone() };
         let metadata = Metadata {
             creator: "CADCraft".into(),
             producer: "CADCraft".into(),
@@ -477,53 +496,81 @@ fn write_pdf(d: &Drawing, items: &[(Space, PdfOptions)], o: &PdfOptions, text_as
         };
         let mut writer = Writer::new(settings, metadata);
         let mut fonts = fonts::Fonts::new(!text_as_geometry);
-        let mut groups = Groups::default();
+        let mut groups = FileGroups::default();
         // Link annotations of the whole file: each page keeps its own copy of the targets, so the
         // pages times the links must not multiply without a bound.
         let mut annotations_left = MAX_FILE_ANNOTATIONS;
         let mut undashed = 0usize;
-        for (s, po) in items {
-            // Once the budget is spent no link is built (scanned and cloned) for later pages.
-            let mut page = sheet(drawn, s, po, if annotations_left == 0 { &links[..0] } else { &links })?;
-            // Only targets `write_page` accepts count against the budget.
-            page.links.retain(|(_, url)| uri(url).is_some());
-            page.links.truncate(annotations_left);
-            annotations_left -= page.links.len();
-            let doc = writer.document_mut();
-            // Groups are added to the document, so they must exist before the page starts.
-            groups.add(doc, d, &page.layers);
-            write_page(doc, &page, &groups, &mut fonts)?;
-            undashed = undashed.saturating_add(page.list.undashed);
+        for (part, (d, items)) in parts.iter().enumerate() {
+            let d: &Drawing = d;
+            // Layers that are off plot on PDF layers that start hidden: draw them from a copy with
+            // them on.
+            let with_off;
+            let drawn = if o.layers && o.include_off_layers && d.layers.iter().any(|l| !l.on && !l.frozen) {
+                let mut c = d.clone();
+                for l in c.layers.iter_mut().filter(|l| !l.frozen) {
+                    l.on = true;
+                }
+                with_off = c;
+                &with_off
+            } else {
+                d
+            };
+            let links = all_links(d, o);
+            for (s, po) in items.iter() {
+                // Once the budget is spent no link is built (scanned and cloned) for later pages.
+                let mut page = sheet(drawn, s, po, if annotations_left == 0 { &links[..0] } else { &links })?;
+                // Only targets `write_page` accepts count against the budget.
+                page.links.retain(|(_, url)| uri(url).is_some());
+                page.links.truncate(annotations_left);
+                annotations_left -= page.links.len();
+                let doc = writer.document_mut();
+                // Groups are added to the document, so they must exist before the page starts.
+                groups.add(doc, part, d, &page.layers);
+                write_page(doc, &page, &groups.of(part), &mut fonts)?;
+                undashed = undashed.saturating_add(page.list.undashed);
+            }
         }
-        if items.len() == 1 && !groups.ids.is_empty() {
+        let pages: usize = parts.iter().map(|(_, items)| items.len()).sum();
+        if pages == 1 && !groups.ids.is_empty() {
             writer.document_mut().set_optional_content_page_mode(true);
         }
         Ok((writer.finish()?, undashed))
     })
 }
 
-/// The PDF layers (optional content groups) of a file: one per drawing layer used, shared by
-/// all pages, at most [`MAX_LAYERS`].
+/// The PDF layers (optional content groups) of a file: one per drawing layer used, per drawing
+/// (a part of the file), shared by all its pages, at most [`MAX_LAYERS`].
 #[derive(Default)]
-struct Groups {
-    ids: std::collections::HashMap<u32, OcgId>,
+struct FileGroups {
+    ids: std::collections::HashMap<(usize, u32), OcgId>,
 }
 
-impl Groups {
-    /// Add groups for the drawing layers in `layers` that don't have one yet, named after the
-    /// layer and visible when the layer is on in `d`, the drawing as given (not the copy that
-    /// turns layers that are off on to plot them).
-    fn add(&mut self, doc: &mut kr::Document, d: &Drawing, layers: &[u32]) {
+impl FileGroups {
+    /// Add groups for the layers of drawing `part` in `layers` that don't have one yet, named
+    /// after the layer and visible when the layer is on in `d`, the drawing as given (not the copy
+    /// that turns layers that are off on to plot them).
+    fn add(&mut self, doc: &mut kr::Document, part: usize, d: &Drawing, layers: &[u32]) {
         for l in layers {
-            if self.ids.len() >= MAX_LAYERS || self.ids.contains_key(l) {
+            if self.ids.len() >= MAX_LAYERS || self.ids.contains_key(&(part, *l)) {
                 continue;
             }
             let Some(layer) = d.layers.get(*l as usize) else { continue };
             let name: String = layer.name.chars().take(MAX_LAYER_NAME).collect();
             let id = doc.add_optional_content_group(name, layer.on);
-            self.ids.insert(*l, id);
+            self.ids.insert((part, *l), id);
         }
     }
+
+    /// The groups of drawing `part`'s layers.
+    fn of(&self, part: usize) -> Groups {
+        Groups { ids: self.ids.iter().filter(|((p, _), _)| *p == part).map(|((_, l), id)| (*l, *id)).collect() }
+    }
+}
+
+/// The PDF layers of one drawing's page, by layer index.
+struct Groups {
+    ids: std::collections::HashMap<u32, OcgId>,
 }
 
 /// One plotted sheet, ready to be written as a page.

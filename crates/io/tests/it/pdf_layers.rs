@@ -273,3 +273,26 @@ fn layers_past_the_cap_print_without_a_pdf_layer() {
     assert_eq!(pdf_read::drawn(c).iter().filter(|o| o.op == "m").count(), 4097);
     assert_eq!((pdf_read::count(c, "BDC"), pdf_read::count(c, "EMC")), (4096, 4096));
 }
+
+#[test]
+fn sheets_of_several_drawings_go_into_one_file_in_order() {
+    let mut a = layered();
+    add_line(&mut a, &Space::Paper("Layout1".into()), "Walls", (10.0, 10.0), (50.0, 10.0));
+    // The other drawing has its own layer table: its layer 1 is "Pipes", not "Walls".
+    let mut b = Drawing::new_metric();
+    b.layers.push(Layer { name: "Pipes".into(), color: Color::Index(3), ..Layer::default() });
+    add_line(&mut b, &Space::Model, "Pipes", (0.0, 0.0), (10.0, 10.0));
+    let (oa, ob) = (raw(json!({"layouts": ["LAYOUT1", "model"]})), raw(json!({"layouts": ["Model"]})));
+    let (bytes, _) = cadcraft_io::plotter::plot_many_noted(&[(&a, &Space::Model, &oa), (&b, &Space::Model, &ob)]).unwrap();
+    let doc = read(&bytes);
+    assert_eq!(doc.labels, ["Layout1", "Model", "Model"], "each drawing's sheets, in the order given");
+    let names = ocg_names(&doc);
+    assert!(names.contains(&"Walls".to_string()) && names.contains(&"Pipes".to_string()), "each drawing's layers: {names:?}");
+    let last = doc.pages.last().unwrap();
+    assert!(last.properties.iter().any(|(_, g)| g == "Pipes") && !last.properties.iter().any(|(_, g)| g == "Walls"), "the second drawing's page uses its own layers");
+    // Too many pages in all, and nothing to plot, are refused.
+    let many: Vec<&str> = vec!["Model"; MAX_PAGES / 2 + 1];
+    let o = json!({ "layouts": many });
+    assert!(cadcraft_io::plotter::plot_many_noted(&[(&a, &Space::Model, &o), (&b, &Space::Model, &o)]).is_err());
+    assert!(cadcraft_io::plotter::plot_many_noted(&[]).is_err());
+}
