@@ -57,6 +57,34 @@ pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, 
     Ok((bytes, crate::undashed_note(undashed).into_iter().collect()))
 }
 
+/// Several drawings' sheets plotted into one PDF, in order ([`pdf::plot_many_noted`]): each part
+/// is a drawing with the space and options of its [`plot`] (`layouts` names its sheets), and the
+/// notes of what the pages draw short of the drawings ([`crate::undashed_note`]).
+pub fn plot_many_noted(parts: &[(&Drawing, &Space, &Value)]) -> Result<(Vec<u8>, Vec<String>)> {
+    let mut with_margins = Vec::with_capacity(parts.len());
+    for (d, space, opts) in parts {
+        // Only PDF holds several pages.
+        if opts.get("output").and_then(Value::as_str).is_some_and(|o| !o.eq_ignore_ascii_case("pdf")) {
+            return Err(IoError::Format("sheets from several drawings go into one file only as PDF".into()));
+        }
+        let d: &Drawing = d;
+        let d = match (space, pdf::margins(opts.get("margins"))) {
+            (Space::Paper(n), Some(m)) => {
+                let mut c = d.clone();
+                if let Some(l) = c.layouts.by_name_mut(n) {
+                    l.page.margins_mm = m;
+                }
+                std::borrow::Cow::Owned(c)
+            }
+            _ => std::borrow::Cow::Borrowed(d),
+        };
+        with_margins.push((d, *space, *opts));
+    }
+    let refs: Vec<(&Drawing, &Space, &Value)> = with_margins.iter().map(|(d, space, opts)| (d.as_ref(), *space, *opts)).collect();
+    let (bytes, undashed) = pdf::plot_many_noted(&refs)?;
+    Ok((bytes, crate::undashed_note(undashed).into_iter().collect()))
+}
+
 /// The sheet a plot draws on (a model-space plot's printable area inside the device margins).
 fn sheet(d: &Drawing, space: &Space, o: &PdfOptions) -> Result<(Sheet, cadcraft_doc::PageSetup)> {
     let page = pdf::page_for(d, space, o)?;

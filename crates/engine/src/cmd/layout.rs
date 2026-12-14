@@ -1084,8 +1084,88 @@ fn run_plot(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
     r
 }
 
+/// What a plot hands the plotter: the space, the sheets `layouts` names, whether it is an image,
+/// and the options with the scale, window and plot transparency resolved.
+struct PlotJob {
+    space: Space,
+    sheets: Option<Vec<String>>,
+    is_image: bool,
+    opts: Value,
+}
+
+/// The space and plotter options EXPORTPDF would plot the active drawing with for `p` (as
+/// EXPORTPDF's JSON), without plotting: PUBLISH puts several drawings' sheets into one file with
+/// them. A layout plotted for the first time gets its viewport, as a plot gives it.
+pub(crate) fn pdf_job(s: &mut Session, p: &Value) -> Result<(Space, Value)> {
+    let q = super::plotters::plot_options(s, p, "exportpdf")?;
+    let job = plot_job(s, &q, "exportpdf")?;
+    Ok((job.space, job.opts))
+}
+
 fn plot_sheet(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
     let hook = io().and_then(|h| h.plot).ok_or_else(|| bad(cmd, "plotting is not available in this build"))?;
+    let PlotJob { space, sheets, is_image, opts } = plot_job(s, p, cmd)?;
+    let (bytes, notes) = super::file::plot_noted(hook, s.doc()?, &space, &opts).map_err(|e| bad(cmd, e))?;
+    let layout = match &sheets {
+        Some(names) => names.first().cloned().unwrap_or_default(),
+        None => space.tab_name().to_string(),
+    };
+    let pages = sheets.as_ref().map_or(1, Vec::len);
+    let format = opts.get("output").and_then(Value::as_str).map(str::to_ascii_lowercase).unwrap_or_else(|| "pdf".into());
+    let r = match str_param(p, "path") {
+        Some(_path) => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let path = _path;
+                // Exclusively create a fresh temporary file and rename it into place so a planted
+                // `<path>.cadcraft-tmp` symlink cannot redirect the plot write (CWE-59).
+                crate::file_access::check_write(path).map_err(|e| bad(cmd, e))?;
+                let folder = super::file::new_folder(path);
+                crate::atomic_write::write_atomic_making_folders(std::path::Path::new(path), &bytes).map_err(|e| bad(cmd, format!("{path}: {e}")))?;
+                let mut r = json!({ "path": path, "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
+                super::file::report_new_folder(s, &mut r, folder);
+                super::file::report_notes(s, &mut r, notes);
+                r
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                super::exchange::deliver_file(cmd, _path, &bytes, super::file::deliver())?;
+                let mut r = json!({ "path": _path, "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
+                super::file::report_notes(s, &mut r, notes);
+                r
+            }
+        }
+        None => {
+            let mut r = json!({ "data": base64_encode(&bytes), "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
+            super::file::report_notes(s, &mut r, notes);
+            r
+        }
+    };
+    // A table from the user's plot style folder that a plot used travels with the drawing, as
+    // one chosen in a page setup does, and Model, which has no page setup dialog of its own,
+    // remembers the table it last plotted with. A preview (an image with no file) changes nothing,
+    // and so does a plot whose output was refused or failed: this runs only once it is written.
+    if let Some(table) = str_param(p, "plotStyleTable")
+        && (str_param(p, "path").is_some() || !is_image)
+    {
+        // Model is the sheet plotted when `layouts` names it alone, whatever tab is showing.
+        let model = match sheets.as_deref() {
+            Some(names) => matches!(names, [only] if only.eq_ignore_ascii_case("model")),
+            None => matches!(space, Space::Model),
+        };
+        // Checked first: `doc_mut` copies the drawing, which records an undo step even for no change.
+        if plotstyle::table_choice_changes(s.doc()?, table, model) {
+            let d = s.doc_mut()?;
+            let changed = if model { plotstyle::set_model_table(d, table) } else { plotstyle::keep_folder_copy(d, table) };
+            if changed {
+                s.touch();
+            }
+        }
+    }
+    Ok(r)
+}
+
+fn plot_job(s: &mut Session, p: &Value, cmd: &str) -> Result<PlotJob> {
     // Checked here for a clear error; the plotter resolves the names the same way.
     let sheets = p.get("layouts").map(|v| plot_sheets(cmd, s.doc()?, v)).transpose()?;
 
@@ -1156,64 +1236,7 @@ fn plot_sheet(s: &mut Session, p: &Value, cmd: &str) -> Result<Value> {
     if is_image && sheets.as_ref().is_some_and(|names| names.len() > 1) {
         return Err(bad(cmd, "`layouts` with several sheets needs PDF output; PNG and SVG hold one sheet, so plot each layout separately"));
     }
-    let (bytes, notes) = super::file::plot_noted(hook, s.doc()?, &space, &opts).map_err(|e| bad(cmd, e))?;
-    let layout = match &sheets {
-        Some(names) => names.first().cloned().unwrap_or_default(),
-        None => space.tab_name().to_string(),
-    };
-    let pages = sheets.as_ref().map_or(1, Vec::len);
-    let format = opts.get("output").and_then(Value::as_str).map(str::to_ascii_lowercase).unwrap_or_else(|| "pdf".into());
-    let r = match str_param(p, "path") {
-        Some(_path) => {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                let path = _path;
-                // Exclusively create a fresh temporary file and rename it into place so a planted
-                // `<path>.cadcraft-tmp` symlink cannot redirect the plot write (CWE-59).
-                crate::file_access::check_write(path).map_err(|e| bad(cmd, e))?;
-                let folder = super::file::new_folder(path);
-                crate::atomic_write::write_atomic_making_folders(std::path::Path::new(path), &bytes).map_err(|e| bad(cmd, format!("{path}: {e}")))?;
-                let mut r = json!({ "path": path, "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
-                super::file::report_new_folder(s, &mut r, folder);
-                super::file::report_notes(s, &mut r, notes);
-                r
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                super::exchange::deliver_file(cmd, _path, &bytes, super::file::deliver())?;
-                let mut r = json!({ "path": _path, "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
-                super::file::report_notes(s, &mut r, notes);
-                r
-            }
-        }
-        None => {
-            let mut r = json!({ "data": base64_encode(&bytes), "bytes": bytes.len(), "layout": layout, "pages": pages, "format": format });
-            super::file::report_notes(s, &mut r, notes);
-            r
-        }
-    };
-    // A table from the user's plot style folder that a plot used travels with the drawing, as
-    // one chosen in a page setup does, and Model, which has no page setup dialog of its own,
-    // remembers the table it last plotted with. A preview (an image with no file) changes nothing,
-    // and so does a plot whose output was refused or failed: this runs only once it is written.
-    if let Some(table) = str_param(p, "plotStyleTable")
-        && (str_param(p, "path").is_some() || !is_image)
-    {
-        // Model is the sheet plotted when `layouts` names it alone, whatever tab is showing.
-        let model = match sheets.as_deref() {
-            Some(names) => matches!(names, [only] if only.eq_ignore_ascii_case("model")),
-            None => matches!(space, Space::Model),
-        };
-        // Checked first: `doc_mut` copies the drawing, which records an undo step even for no change.
-        if plotstyle::table_choice_changes(s.doc()?, table, model) {
-            let d = s.doc_mut()?;
-            let changed = if model { plotstyle::set_model_table(d, table) } else { plotstyle::keep_folder_copy(d, table) };
-            if changed {
-                s.touch();
-            }
-        }
-    }
-    Ok(r)
+    Ok(PlotJob { space, sheets, is_image, opts })
 }
 
 /// The model-space rectangle a plot of `plotArea` covers: `extents` (default) plots everything,

@@ -67,6 +67,23 @@ pub fn set_noted_io(h: NotedIo) {
     let _ = NOTED_IO.set(h);
 }
 
+/// Plot several drawings' sheets into one PDF, in order: each part is a drawing with the space
+/// and options PLOT would hand its [`PlotHook`] (`layouts` names its sheets). Returns the bytes
+/// and what the pages draw short of the drawings, one note each (installed by the app with the
+/// plotter, a lower layer; see `cadcraft_io::plotter::plot_many_noted`). PUBLISH uses it to put
+/// sheets from several open drawings into one file; without it that answers "not available".
+pub type PlotManyHook = fn(&[(&Drawing, &cadcraft_doc::Space, &Value)]) -> std::result::Result<(Vec<u8>, Vec<String>), String>;
+
+static PLOT_MANY: OnceLock<PlotManyHook> = OnceLock::new();
+
+pub fn set_plot_many(h: PlotManyHook) {
+    let _ = PLOT_MANY.set(h);
+}
+
+pub(crate) fn plot_many() -> Option<PlotManyHook> {
+    PLOT_MANY.get().copied()
+}
+
 /// `d` written as `name` with the image's notes ([`NotedIo::write`]), or through `hooks.write`
 /// with none when the app installed no [`NotedIo`].
 pub(crate) fn write_noted(hooks: &IoHooks, d: &Drawing, name: &str) -> std::result::Result<(Vec<u8>, Vec<String>), String> {
@@ -696,7 +713,7 @@ fn overwrite_param(cmd: &str, p: &Value) -> Result<bool> {
 /// Whether `a` and `b` name the same file: the same text, or the same file once resolved
 /// (`./plan.dxf` and `plan.dxf`, a relative and an absolute path, a link).
 #[cfg(not(target_arch = "wasm32"))]
-fn same_file(a: &str, b: &str) -> bool {
+pub(crate) fn same_file(a: &str, b: &str) -> bool {
     a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 

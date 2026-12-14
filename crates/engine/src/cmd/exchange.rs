@@ -55,7 +55,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("publish", "Batch Publish...", run_publish)
             .menu(&["File", "Batch Publish..."])
-            .params("{path?: \"NAME.pdf\" (separate files: writes NAME-<sheet>.pdf per sheet; combined: writes NAME.pdf; else returns base64 `data`), layouts?: [name | \"Model\"] (default: Model if it has objects, then every layout in tab order; the order given is the page order), combine?: bool (default false: one PDF per sheet; true: one multi-page PDF, one page per sheet)} → {sheets: [{layout, bytes, path? | data}]} (separate) | {combined: true, layouts, pages, bytes, path? | data} (combined)")
+            .params("{path?: \"NAME.pdf\" (separate files: writes NAME-<sheet>.pdf per sheet; combined: writes NAME.pdf; else returns base64 `data`), layouts?: [name | \"Model\"] (default: Model if it has objects, then every layout in tab order; the order given is the page order), drawings?: [{index: an open drawing | path: a drawing file (opened for this and closed again), layouts?}] (instead of `layouts`: sheets of several drawings, in this order; separate files are DIR/<drawing>-<sheet>.pdf in NAME's folder), combine?: bool (default false: one PDF per sheet; true: one multi-page PDF, one page per sheet)} → {sheets: [{layout, drawing?, bytes, path? | data}]} (separate) | {combined: true, layouts | drawings: [{drawing, layouts}], pages, bytes, path? | data} (combined)")
             .noundo(),
         CommandSpec::new("pdfbook", "Sheet Books to PDF...", run_pdfbook)
             .menu(&["File", "Sheet Books to PDF..."])
@@ -640,8 +640,45 @@ fn file_part(name: &str) -> String {
 }
 
 fn run_publish(s: &mut Session, p: &Value) -> Result<Value> {
+    if let Some(list) = p.get("drawings") {
+        return publish_drawings(s, p, list);
+    }
+    let sheets = publish_sheets(s, p.get("layouts"))?;
+    if sheets.len() > MAX_SHEETS {
+        return Err(bad("publish", format!("at most {MAX_SHEETS} sheets can be published at once")));
+    }
+    let base = publish_base(p);
+    if bool_or(p, "combine", false) {
+        let mut q = json!({ "layouts": sheets });
+        if let Some((dir, stem)) = &base {
+            q["path"] = json!(dir.join(format!("{stem}.pdf")).to_string_lossy());
+        }
+        let mut r = s.execute("exportpdf", &q).map_err(|e| bad("publish", e.to_string()))?;
+        let message = match r["path"].as_str() {
+            Some(path) => format!("Published {} sheet(s) to {path}", sheets.len()),
+            None => format!("Published {} sheet(s) to one PDF", sheets.len()),
+        };
+        if let Some(o) = r.as_object_mut() {
+            o.insert("combined".into(), json!(true));
+            o.insert("layouts".into(), json!(sheets));
+            o.insert("pages".into(), json!(sheets.len()));
+            o.insert("message".into(), json!(message));
+        }
+        return Ok(r);
+    }
+    let out = publish_separate(s, &sheets, base.as_ref().map(|(dir, stem)| (dir.as_path(), stem.as_str())), &mut Vec::new())?;
+    let message = match &base {
+        Some(_) => format!("Published {} sheet(s): {}", out.len(), out.iter().filter_map(|r| r["path"].as_str()).collect::<Vec<_>>().join(", ")),
+        None => format!("Published {} sheet(s)", out.len()),
+    };
+    Ok(json!({ "sheets": out, "message": message }))
+}
+
+/// The active drawing's sheets PUBLISH plots: those `layouts` names, in its order, or by default
+/// Model if it has objects, then every layout in tab order.
+fn publish_sheets(s: &Session, layouts: Option<&Value>) -> Result<Vec<String>> {
     let d = s.doc()?;
-    let sheets: Vec<String> = match p.get("layouts") {
+    let sheets: Vec<String> = match layouts {
         Some(v) => {
             let a = v.as_array().ok_or_else(|| bad("publish", "`layouts` must be a list of layout names"))?;
             a.iter()
@@ -664,37 +701,34 @@ fn run_publish(s: &mut Session, p: &Value) -> Result<Value> {
     if sheets.is_empty() {
         return Err(bad("publish", "there are no sheets to publish"));
     }
-    if sheets.len() > MAX_SHEETS {
-        return Err(bad("publish", format!("at most {MAX_SHEETS} sheets can be published at once")));
-    }
-    let base = str_param(p, "path").map(|path| {
+    Ok(sheets)
+}
+
+/// The folder and file name stem of PUBLISH's `path`.
+fn publish_base(p: &Value) -> Option<(std::path::PathBuf, String)> {
+    str_param(p, "path").map(|path| {
         let pb = std::path::Path::new(path);
         let stem = pb.file_stem().map(|s| s.to_string_lossy().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Drawing".into());
         (pb.parent().map(std::path::Path::to_path_buf).unwrap_or_default(), stem)
-    });
-    if bool_or(p, "combine", false) {
-        let mut q = json!({ "layouts": sheets });
-        if let Some((dir, stem)) = &base {
-            q["path"] = json!(dir.join(format!("{stem}.pdf")).to_string_lossy());
-        }
-        let mut r = s.execute("exportpdf", &q).map_err(|e| bad("publish", e.to_string()))?;
-        let message = match r["path"].as_str() {
-            Some(path) => format!("Published {} sheet(s) to {path}", sheets.len()),
-            None => format!("Published {} sheet(s) to one PDF", sheets.len()),
-        };
-        if let Some(o) = r.as_object_mut() {
-            o.insert("combined".into(), json!(true));
-            o.insert("layouts".into(), json!(sheets));
-            o.insert("pages".into(), json!(sheets.len()));
-            o.insert("message".into(), json!(message));
-        }
-        return Ok(r);
-    }
+    })
+}
+
+/// Plot each of the active drawing's `sheets` to its own PDF, `<dir>/<stem>-<sheet>.pdf` (a name
+/// already in `used` gets ` (2)`, ` (3)`… so two drawings never overwrite each other's sheets),
+/// or as base64 `data` without a base.
+fn publish_separate(s: &mut Session, sheets: &[String], base: Option<(&std::path::Path, &str)>, used: &mut Vec<std::path::PathBuf>) -> Result<Vec<Value>> {
     let mut out = Vec::new();
-    for name in &sheets {
+    for name in sheets {
         let mut q = json!({ "layout": name });
-        if let Some((dir, stem)) = &base {
-            q["path"] = json!(dir.join(format!("{stem}-{}.pdf", file_part(name))).to_string_lossy());
+        if let Some((dir, stem)) = base {
+            let mut path = dir.join(format!("{stem}-{}.pdf", file_part(name)));
+            let mut n = 2;
+            while used.contains(&path) {
+                path = dir.join(format!("{stem}-{} ({n}).pdf", file_part(name)));
+                n += 1;
+            }
+            q["path"] = json!(path.to_string_lossy());
+            used.push(path);
         }
         let mut r = s.execute("plot", &q).map_err(|e| bad("publish", format!("{name}: {e}")))?;
         if let Some(o) = r.as_object_mut() {
@@ -702,11 +736,143 @@ fn run_publish(s: &mut Session, p: &Value) -> Result<Value> {
         }
         out.push(r);
     }
-    let message = match &base {
-        Some(_) => format!("Published {} sheet(s): {}", out.len(), out.iter().filter_map(|r| r["path"].as_str()).collect::<Vec<_>>().join(", ")),
-        None => format!("Published {} sheet(s)", out.len()),
-    };
-    Ok(json!({ "sheets": out, "message": message }))
+    Ok(out)
+}
+
+/// Most drawings one PUBLISH takes.
+const MAX_DRAWINGS: usize = 256;
+
+/// PUBLISH `drawings`: sheets of several drawings, open ones (`index`) or files read for it
+/// (`path`, closed again afterwards). The active drawing is active again afterwards.
+fn publish_drawings(s: &mut Session, p: &Value, list: &Value) -> Result<Value> {
+    let entries = list.as_array().ok_or_else(|| bad("publish", "`drawings` must be a list of {index | path, layouts?}"))?;
+    if entries.is_empty() {
+        return Err(bad("publish", "there are no drawings to publish"));
+    }
+    if entries.len() > MAX_DRAWINGS {
+        return Err(bad("publish", format!("at most {MAX_DRAWINGS} drawings can be published at once")));
+    }
+    if p.get("layouts").is_some() {
+        return Err(bad("publish", "give each drawing its own `layouts` inside `drawings`"));
+    }
+    // A command waiting for input belongs to the drawing it started in.
+    s.cancel();
+    let (active, before) = (s.active, s.docs.len());
+    let r = publish_each(s, p, entries);
+    // Close what was opened only for this and show the drawing that was active.
+    if s.docs.len() > before {
+        s.docs.truncate(before);
+        s.lisp_forget_closed();
+    }
+    s.active = active.min(s.docs.len().saturating_sub(1));
+    s.bump_doc_epoch();
+    r
+}
+
+/// The open drawing (its index) a `drawings` entry names: `index`, or a file by `path`, which is
+/// opened for the publish when it is not open already.
+fn publish_drawing_index(s: &mut Session, e: &Value) -> Result<usize> {
+    if let Some(i) = e.get("index") {
+        let i = i.as_u64().and_then(|i| usize::try_from(i).ok()).filter(|i| *i < s.docs.len());
+        return i.ok_or_else(|| bad("publish", "`index` names no open drawing"));
+    }
+    let path = e.get("path").and_then(Value::as_str).ok_or_else(|| bad("publish", "each drawing needs an `index` (an open drawing) or a `path`"))?;
+    if let Some(i) = s.docs.iter().position(|d| d.path.as_deref().is_some_and(|q| same_drawing_file(q, path))) {
+        return Ok(i);
+    }
+    let f = super::file::read_file(std::path::Path::new(path)).map_err(|e| bad("publish", e))?;
+    let r = s.finish_open(f).map_err(|e| bad("publish", format!("{path}: {e}")))?;
+    r["index"].as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| bad("publish", format!("{path}: it could not be opened")))
+}
+
+/// Whether `a` and `b` name the same file (resolved where there is a file system).
+fn same_drawing_file(a: &str, b: &str) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        super::file::same_file(a, b)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        a == b
+    }
+}
+
+fn publish_each(s: &mut Session, p: &Value, entries: &[Value]) -> Result<Value> {
+    let base = publish_base(p);
+    let combine = bool_or(p, "combine", false);
+    let mut total = 0usize;
+    let mut used = Vec::new();
+    let mut separate = Vec::new();
+    let mut parts: Vec<(Arc<Drawing>, Space, Value)> = Vec::new();
+    let mut listed = Vec::new();
+    for e in entries {
+        if !e.is_object() {
+            return Err(bad("publish", "`drawings` must be a list of {index | path, layouts?}"));
+        }
+        let i = publish_drawing_index(s, e)?;
+        s.active = i;
+        let title = s.state()?.title.clone();
+        let sheets = publish_sheets(s, e.get("layouts")).map_err(|err| bad("publish", format!("{title}: {err}")))?;
+        total += sheets.len();
+        if total > MAX_SHEETS {
+            return Err(bad("publish", format!("at most {MAX_SHEETS} sheets can be published at once")));
+        }
+        if combine {
+            let (space, opts) = super::layout::pdf_job(s, &json!({ "layouts": sheets })).map_err(|err| bad("publish", format!("{title}: {err}")))?;
+            parts.push((Arc::clone(&s.state()?.doc), space, opts));
+        } else {
+            let stem = std::path::Path::new(&title).file_stem().map(|t| file_part(&t.to_string_lossy())).filter(|t| !t.is_empty()).unwrap_or_else(|| "Drawing".into());
+            let dir = base.as_ref().map(|(dir, _)| dir.as_path());
+            let mut out = publish_separate(s, &sheets, dir.map(|d| (d, stem.as_str())), &mut used).map_err(|err| bad("publish", format!("{title}: {err}")))?;
+            for r in &mut out {
+                r["drawing"] = json!(title);
+            }
+            separate.extend(out);
+        }
+        listed.push(json!({ "drawing": title, "layouts": sheets }));
+    }
+    if !combine {
+        let message = match &base {
+            Some(_) => format!("Published {} sheet(s): {}", separate.len(), separate.iter().filter_map(|r| r["path"].as_str()).collect::<Vec<_>>().join(", ")),
+            None => format!("Published {} sheet(s)", separate.len()),
+        };
+        return Ok(json!({ "sheets": separate, "message": message }));
+    }
+    let hook = super::file::plot_many().ok_or_else(|| bad("publish", "putting several drawings into one PDF is not available in this build; publish them as separate files"))?;
+    let refs: Vec<(&Drawing, &Space, &Value)> = parts.iter().map(|(d, space, opts)| (d.as_ref(), space, opts)).collect();
+    let (bytes, notes) = hook(&refs).map_err(|e| bad("publish", e))?;
+    let mut r = json!({ "combined": true, "drawings": listed, "pages": total, "bytes": bytes.len(), "format": "pdf" });
+    match &base {
+        Some((dir, stem)) => {
+            let path = dir.join(format!("{stem}.pdf")).to_string_lossy().to_string();
+            write_publish_file(s, &path, &bytes, &mut r)?;
+            r["message"] = json!(format!("Published {total} sheet(s) from {} drawing(s) to {path}", entries.len()));
+        }
+        None => {
+            r["data"] = json!(base64_encode(&bytes));
+            r["message"] = json!(format!("Published {total} sheet(s) from {} drawing(s) to one PDF", entries.len()));
+        }
+    }
+    super::file::report_notes(s, &mut r, notes);
+    Ok(r)
+}
+
+/// Write PUBLISH's combined file to `path`, as PLOT writes its file, and add `path` to `r`.
+fn write_publish_file(s: &mut Session, path: &str, bytes: &[u8], r: &mut Value) -> Result<()> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        crate::file_access::check_write(path).map_err(|e| bad("publish", e))?;
+        let folder = super::file::new_folder(path);
+        crate::atomic_write::write_atomic_making_folders(std::path::Path::new(path), bytes).map_err(|e| bad("publish", format!("{path}: {e}")))?;
+        super::file::report_new_folder(s, r, folder);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = &s;
+        deliver_file("publish", path, bytes, super::file::deliver())?;
+    }
+    r["path"] = json!(path);
+    Ok(())
 }
 
 // ---------- PDFBOOK ----------
@@ -1312,6 +1478,55 @@ mod tests {
         assert!(text.starts_with("%PDF") && two.is_some() && model.is_some() && two < model, "both sheets, in the order given: {text}");
         assert!(!text.contains("Layout1"), "an unchosen layout is left out: {text}");
         let _ = std::fs::remove_file(&base);
+    }
+
+    /// The plot-many hook for these tests: each part's drawing size and options, in order.
+    fn fake_plot_many(parts: &[(&Drawing, &Space, &Value)]) -> std::result::Result<(Vec<u8>, Vec<String>), String> {
+        let mut out = String::from("%PDF-1.4 many");
+        for (d, _, o) in parts {
+            out.push_str(&format!(" [{} {}]", d.model.len(), o["layouts"]));
+        }
+        Ok((out.into_bytes(), Vec::new()))
+    }
+
+    #[test]
+    fn publish_takes_sheets_from_several_open_drawings() {
+        our_hooks();
+        super::super::file::set_plot_many(fake_plot_many);
+        let mut s = session();
+        if io().and_then(|h| h.plot).is_none() {
+            return;
+        }
+        // A second drawing with one object; the first (two objects) stays active afterwards.
+        s.execute("new", &json!({})).unwrap();
+        s.cmdline("line 0,0 5,5").unwrap();
+        s.cmdline("").unwrap();
+        s.execute("document.switch", &json!({ "index": 0 })).unwrap();
+        let (first, second) = (s.docs[0].title.clone(), s.docs[1].title.clone());
+        let dir = temp("several");
+        let path = dir.join("set.pdf");
+        let p = json!({ "path": path.to_string_lossy(), "drawings": [{ "index": 1, "layouts": ["Model"] }, { "index": 0, "layouts": ["Layout1", "model"] }] });
+        let r = s.execute("publish", &p).unwrap();
+        let drawings: Vec<&str> = r["sheets"].as_array().unwrap().iter().filter_map(|x| x["drawing"].as_str()).collect();
+        assert_eq!(drawings, [second.as_str(), first.as_str(), first.as_str()], "in the order given");
+        for (title, sheet) in [(&second, "Model"), (&first, "Layout1"), (&first, "Model")] {
+            let f = dir.join(format!("{title}-{sheet}.pdf"));
+            assert!(f.exists(), "each file is named after its drawing: {f:?}");
+        }
+        assert_eq!(s.active, 0, "the drawing that was active is active again");
+        // One file: the second drawing's sheet first, then the first drawing's two.
+        let mut q = p.clone();
+        q["combine"] = json!(true);
+        let r = s.execute("publish", &q).unwrap();
+        assert_eq!(r["pages"], 3);
+        let text = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
+        assert!(text.contains(r#"[1 ["Model"]] [2 ["Layout1","Model"]]"#), "{text}");
+        assert_eq!(s.active, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        for bad in [json!({ "drawings": [] }), json!({ "drawings": [{ "index": 5 }] }), json!({ "drawings": [{}] }), json!({ "drawings": [{ "index": 0, "layouts": ["Nope"] }] }), json!({ "drawings": [{ "index": 0 }], "layouts": ["Model"] }), json!({ "drawings": [{ "index": 0 }, { "path": "/no/such/plan.dxf" }] })] {
+            assert!(s.execute("publish", &bad).is_err(), "{bad}");
+        }
+        assert_eq!((s.docs.len(), s.active), (2, 0), "a refused publish leaves the drawings as they were");
     }
 
     #[test]

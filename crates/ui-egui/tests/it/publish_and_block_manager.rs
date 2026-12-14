@@ -60,6 +60,52 @@ fn batch_publish_writes_the_chosen_sheets_into_one_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+fn fake_plot_many(parts: &[(&Drawing, &Space, &Value)]) -> Result<(Vec<u8>, Vec<String>), String> {
+    let mut out = String::from("%PDF-1.4 many");
+    for (d, _, o) in parts {
+        out.push_str(&format!(" [{} {}]", d.model.len(), o["layouts"]));
+    }
+    Ok((out.into_bytes(), Vec::new()))
+}
+
+#[test]
+fn batch_publish_lists_every_open_drawing() {
+    set_io(IoHooks { read: |_, _| Err("no reader in tests".into()), write: |_, _| Err("no writer in tests".into()), plot: Some(fake_plot) });
+    cadcraft_engine::cmd::file::set_plot_many(fake_plot_many);
+    if io().and_then(|h| h.plot).is_none() {
+        return; // another test installed hooks without a plotter first
+    }
+    let dir = std::env::temp_dir().join(format!("cadcraft-publish-many-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("set.pdf").to_string_lossy().to_string();
+    let answer = path.clone();
+    let services = Services { pick_save: Some(Box::new(move |_| Some(answer.clone()))), ..Services::default() };
+    let mut app = CadApp::new(Session::new(), services);
+    app.run("line", json!({ "points": [[0, 0], [10, 0]] })).unwrap();
+    app.run("line", json!({ "points": [[0, 5], [10, 5]] })).unwrap();
+    let first = app.session.state().unwrap().title.clone();
+    app.run("new", json!({})).unwrap();
+    app.run("line", json!({ "points": [[0, 0], [3, 3]] })).unwrap();
+    app.cmdline("PUBLISH");
+    assert_eq!(app.ui.dialog.as_deref(), Some("publish"));
+    let mut h = harness(app);
+
+    // The active (second) drawing's sheets start ticked; tick all of the first drawing too,
+    // through its own box, into one file.
+    h.get_by_label(&first).click();
+    h.run_steps(2);
+    h.get_by_label("One multi-page PDF file (one page per sheet)").click();
+    h.run_steps(2);
+    h.get_by_label("Publish...").click();
+    h.run_steps(4);
+
+    assert!(h.state().ui.dialog.is_none(), "the dialog closes once published");
+    let text = String::from_utf8(std::fs::read(&path).expect("the combined file is written")).unwrap();
+    assert!(text.contains(r#"[2 ["Model","Layout1","Layout2"]] [1 ["Model","Layout1","Layout2"]]"#), "both drawings, in tab order: {text}");
+    assert_eq!(h.state().session.active, 1, "the active drawing stays active");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Block DOOR placed twice and block TREE not placed.
 fn app_with_blocks() -> CadApp {
     let mut app = CadApp::new(Session::new(), Services::default());
